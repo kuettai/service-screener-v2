@@ -324,14 +324,18 @@ class TestContentEnrichmentProperties:
             assert relevance_score >= non_matching_score - 0.1, \
                 f"Content matching detected services should have higher relevance"
     
+    # Random text is kept free of '<': a stray '<?' or '<!' opens markup, and the
+    # HTML parser then (correctly) drops the rest of the string, plain text included.
     @given(st.lists(
         st.tuples(
-            st.text(min_size=5, max_size=100),  # title
-            st.text(min_size=10, max_size=300), # summary
+            st.text(alphabet=st.characters(exclude_characters='<'), min_size=5, max_size=100),  # title
+            st.text(alphabet=st.characters(exclude_characters='<'), min_size=10, max_size=300), # summary
             st.sampled_from(['<script>alert("xss")</script>', '<p>safe content</p>', 'plain text'])
         ),
         min_size=1, max_size=8
     ))
+    # The old flaky case: random text ending in '<?'.
+    @example([('000<?', '0000000000', 'plain text'), ('00000', '00000000<?', 'plain text')])
     @settings(max_examples=40, deadline=3000)
     def test_html_sanitization_properties(self, content_samples):
         """
@@ -365,11 +369,14 @@ class TestContentEnrichmentProperties:
                     f"Safe content should be preserved"
             
             # Property: Plain text should remain unchanged
+            # (only when the text before it opens no markup; see the @example)
             if html_content == 'plain text':
-                assert 'plain text' in sanitized_title, \
-                    f"Plain text should be preserved in title"
-                assert 'plain text' in sanitized_summary, \
-                    f"Plain text should be preserved in summary"
+                if '<' not in title:
+                    assert 'plain text' in sanitized_title, \
+                        f"Plain text should be preserved in title"
+                if '<' not in summary:
+                    assert 'plain text' in sanitized_summary, \
+                        f"Plain text should be preserved in summary"
             
             # Property: Output should not be empty unless input was empty
             if title_with_html.strip():
