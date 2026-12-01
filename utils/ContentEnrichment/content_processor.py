@@ -377,27 +377,46 @@ class ContentProcessor(ContentValidator, ContentCategorizer):
         else:
             return 'Medium'
     
-    def process_external_link(self, url: str, title: str, target: str = '_blank') -> Dict[str, str]:
+    def process_external_link(self, url: str, title: str, target: str = '_blank',
+                              rel: str = '') -> Dict[str, str]:
         """
         Process external link with security attributes
+        
+        Every absolute (scheme + host) link is forced to open in a new tab with
+        rel="noopener noreferrer nofollow" to prevent reverse tabnabbing.
+        Existing rel tokens are kept. Relative links and anchors are unchanged.
         
         Args:
             url: The link URL
             title: The link title
             target: The link target (default: _blank)
+            rel: Existing rel tokens to keep (space separated)
             
         Returns:
             Dict with processed link attributes
         """
+        from urllib.parse import urlparse
+        parsed = urlparse(url or '')
+        is_external = bool(parsed.scheme and parsed.netloc)
+        
+        if is_external:
+            target = '_blank'
+        
         processed_link = {
             'href': url,
             'title': title,
             'target': target
         }
         
-        # Add security attributes for external links
+        # Add security attributes for links opening a new tab (all external links)
         if target == '_blank':
-            processed_link['rel'] = 'noopener noreferrer nofollow'
+            tokens = list(dict.fromkeys((rel or '').split()))
+            for token in ('noopener', 'noreferrer', 'nofollow'):
+                if token not in tokens:
+                    tokens.append(token)
+            processed_link['rel'] = ' '.join(tokens)
+        elif rel:
+            processed_link['rel'] = rel
         
         return processed_link
     
