@@ -33,6 +33,17 @@ from utils.ContentEnrichment.models import UserContext
 
 
 # Hypothesis strategies for generating test data
+def sanitizer_safe_text(**kwargs):
+    """Random text with no '<' and no NUL, for text a test expects to survive HTML sanitizing.
+
+    A stray '<?' or '<!' opens markup, and the HTML parser then (correctly) drops
+    the rest of the string; the parser also drops NUL ('\\x00'). Either can leave
+    an empty title/summary. Tests that check markup is stripped must keep
+    drawing '<' (or pin it with @example).
+    """
+    return st.text(alphabet=st.characters(exclude_characters='<\x00'), **kwargs)
+
+
 @composite
 def url_strategy(draw, scheme=None, domain=None):
     """Generate URLs with specified scheme and domain patterns"""
@@ -75,10 +86,9 @@ def content_item_strategy(draw):
     
     return ContentItem(
         id=unique_id,
-        # No '<' in random text: a stray '<?' or '<!' makes the HTML sanitizer drop
-        # the rest (correct HTML parsing), leaving an empty title/summary.
-        title=draw(st.text(alphabet=st.characters(exclude_characters='<'), min_size=10, max_size=200)),
-        summary=draw(st.text(alphabet=st.characters(exclude_characters='<'), min_size=20, max_size=500)),
+        # No '<' or NUL in random text (see sanitizer_safe_text).
+        title=draw(sanitizer_safe_text(min_size=10, max_size=200)),
+        summary=draw(sanitizer_safe_text(min_size=20, max_size=500)),
         url=draw(url_strategy(scheme='https', domain='aws.amazon.com')),
         publish_date=draw(st.datetimes(
             min_value=base_date - timedelta(days=365),
@@ -330,8 +340,8 @@ class TestContentEnrichmentProperties:
     # HTML parser then (correctly) drops the rest of the string, plain text included.
     @given(st.lists(
         st.tuples(
-            st.text(alphabet=st.characters(exclude_characters='<'), min_size=5, max_size=100),  # title
-            st.text(alphabet=st.characters(exclude_characters='<'), min_size=10, max_size=300), # summary
+            sanitizer_safe_text(min_size=5, max_size=100),  # title
+            sanitizer_safe_text(min_size=10, max_size=300), # summary
             st.sampled_from(['<script>alert("xss")</script>', '<p>safe content</p>', 'plain text'])
         ),
         min_size=1, max_size=8
@@ -391,8 +401,8 @@ class TestContentEnrichmentProperties:
     @given(st.lists(
         st.tuples(
             st.text(min_size=1, max_size=50, alphabet='abcdefghijklmnopqrstuvwxyz0123456789-_'),  # id
-            st.text(min_size=1, max_size=200),  # title
-            st.text(min_size=0, max_size=500),  # summary
+            sanitizer_safe_text(min_size=1, max_size=200),  # title (no '<' or NUL, see sanitizer_safe_text)
+            sanitizer_safe_text(min_size=0, max_size=500),  # summary
             url_strategy(scheme='https', domain='aws.amazon.com'),  # url
             st.datetimes(min_value=datetime(2024, 1, 1) - timedelta(days=400), max_value=datetime(2024, 1, 1) + timedelta(days=2)),  # publish_date
             st.sampled_from([cat.value for cat in ContentCategory]),  # category
@@ -404,6 +414,12 @@ class TestContentEnrichmentProperties:
         ),
         min_size=1, max_size=15
     ))
+    # The old flaky case ('<?' title and summary sanitize to ''), plus markup that
+    # must still be stripped. These check only that no <script> survives.
+    @example([('a', '<?', '<?', 'https://aws.amazon.com/x', datetime(2024, 1, 1),
+               ContentCategory.SECURITY_RELIABILITY.value, 'src', [], 0.5, False, None),
+              ('b', '<script>alert(1)</script>t', '<?<script>alert(1)</script>', 'https://aws.amazon.com/y',
+               datetime(2024, 1, 1), ContentCategory.SECURITY_RELIABILITY.value, 'src', [], 0.5, False, None)])
     @settings(max_examples=60, deadline=4000)
     def test_property_14_content_validation(self, content_specs):
         """
@@ -501,10 +517,11 @@ class TestContentEnrichmentProperties:
                         f"Publish date should be preserved during processing"
                     
                     # Content should be sanitized but not empty (unless originally empty)
-                    if content_item.title.strip():
+                    # (only when the input opens no markup; see the @example)
+                    if content_item.title.strip() and '<' not in content_item.title:
                         assert processed_item.title.strip(), \
                             f"Non-empty title should not become empty after processing"
-                    if content_item.summary.strip():
+                    if content_item.summary.strip() and '<' not in content_item.summary:
                         # Allow for edge cases where sanitization might remove all content
                         # This can happen with very short summaries containing only special characters
                         if len(content_item.summary.strip()) > 1:
@@ -665,9 +682,11 @@ class TestContentEnrichmentProperties:
     @given(st.lists(
         st.tuples(
             st.lists(st.sampled_from(['ec2', 's3', 'rds', 'lambda', 'dynamodb', 'iam', 'vpc', 'cloudfront', 'sagemaker', 'bedrock']), min_size=1, max_size=8),  # detected_services
-            st.lists(content_item_strategy(), min_size=5, max_size=20)  # content_items
+            # Reduced (as in property_18): 5 x 20 items sometimes tripped
+            # Hypothesis's data_too_large health check.
+            st.lists(content_item_strategy(), min_size=3, max_size=10)  # content_items (reduced)
         ),
-        min_size=1, max_size=5
+        min_size=1, max_size=3  # Reduced scenarios
     ))
     @settings(max_examples=30, deadline=5000)
     def test_property_8_service_specific_best_practices(self, test_scenarios):
@@ -3424,13 +3443,15 @@ class TestContentEnrichmentProperties:
 
     @given(st.lists(
         st.tuples(
-            st.text(min_size=10, max_size=100),  # title
+            sanitizer_safe_text(min_size=10, max_size=100),  # title (no '<' or NUL, see sanitizer_safe_text)
             url_strategy(scheme='https', domain='aws.amazon.com'),  # url
             st.sampled_from(['_blank', '_self', '_parent', '_top']),  # target
             st.sampled_from([True, False])  # is_external
         ),
         min_size=1, max_size=15
     ))
+    # A title that sanitizes to '': link attributes must still be right.
+    @example([('<?<<<<<<<<', 'https://aws.amazon.com', '_self', True)])
     @settings(max_examples=50, deadline=3000)
     def test_property_15_link_security_attributes(self, link_specs):
         """
@@ -3529,7 +3550,9 @@ class TestContentEnrichmentProperties:
                         f"Valid URL should be preserved"
                 
                 # Title should be sanitized but preserved
-                assert processed_item.title, f"Title should not be empty after processing"
+                # (only when it opens no markup; see the @example)
+                if '<' not in title:
+                    assert processed_item.title, f"Title should not be empty after processing"
                 assert len(processed_item.title) <= 500, f"Title should be within length limits"
             
             # Property 15d: Link processing should be consistent
