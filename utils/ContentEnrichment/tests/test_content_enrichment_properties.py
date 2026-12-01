@@ -16,7 +16,7 @@ import sys
 import os
 from unittest.mock import Mock, patch, MagicMock
 from datetime import datetime, timedelta
-from hypothesis import given, strategies as st, settings, assume
+from hypothesis import given, example, strategies as st, settings, assume
 from hypothesis.strategies import composite
 import json
 from urllib.parse import urlparse
@@ -1333,6 +1333,9 @@ class TestContentEnrichmentProperties:
         ),
         min_size=1, max_size=25
     ))
+    # Boundary cases: 30 days + 1 us (the old flaky case) and 30 days + 1 s.
+    @example([('Boundary title', 'Boundary summary text 1', datetime(2024, 5, 15, 0, 0, 0, 1), ContentCategory.SECURITY_RELIABILITY.value),
+              ('Boundary title', 'Boundary summary text 2', datetime(2024, 5, 14, 23, 59, 59), ContentCategory.SECURITY_RELIABILITY.value)])
     @settings(max_examples=100, deadline=6000)
     def test_property_2_content_age_filtering(self, content_specs):
         """
@@ -1359,9 +1362,12 @@ class TestContentEnrichmentProperties:
         
         # Act & Assert: Test content age filtering properties
         for title, summary, publish_date, category in content_specs:
-            # Calculate expected archival status based on reference date
+            # RSS published_parsed (used in 2b) has whole seconds only.
+            publish_date = publish_date.replace(microsecond=0)
+            # Same rule as ContentAggregator._parse_feed_entry: age > timedelta(days=30).
+            # (.days truncates, so 30 days + 1 s would wrongly count as not archived.)
             age_days = (reference_date - publish_date).days
-            expected_archived = age_days > 30
+            expected_archived = (reference_date - publish_date) > timedelta(days=30)
             
             # Create content item with the publish date
             content_item = ContentItem(
