@@ -75,8 +75,10 @@ def content_item_strategy(draw):
     
     return ContentItem(
         id=unique_id,
-        title=draw(st.text(min_size=10, max_size=200)),
-        summary=draw(st.text(min_size=20, max_size=500)),
+        # No '<' in random text: a stray '<?' or '<!' makes the HTML sanitizer drop
+        # the rest (correct HTML parsing), leaving an empty title/summary.
+        title=draw(st.text(alphabet=st.characters(exclude_characters='<'), min_size=10, max_size=200)),
+        summary=draw(st.text(alphabet=st.characters(exclude_characters='<'), min_size=20, max_size=500)),
         url=draw(url_strategy(scheme='https', domain='aws.amazon.com')),
         publish_date=draw(st.datetimes(
             min_value=base_date - timedelta(days=365),
