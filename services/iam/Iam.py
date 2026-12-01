@@ -83,7 +83,9 @@ class Iam(Service):
             arn = policy['Arn']
             for ver in policy.get('PolicyVersionList', []):
                 if ver.get('IsDefaultVersion'):
-                    self._policyDocumentMap[arn] = ver['Document']
+                    # No Document: leave the ARN out so callers fall back to get_policy_version
+                    if 'Document' in ver:
+                        self._policyDocumentMap[arn] = ver['Document']
                     break
     
     ## Groups has no TAG attribute
