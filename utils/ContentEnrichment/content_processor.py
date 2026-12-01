@@ -18,7 +18,7 @@ except ImportError:
     import warnings
     warnings.warn("bleach library not available, using basic HTML sanitization")
 
-from utils.Tools import _pr, _warn
+from utils.Tools import _pr, _warn, isExternalUrl
 from .base_interfaces import ContentValidator, ContentCategorizer, ContentValidationError
 from .models import ContentItem, ContentCategory, WELL_ARCHITECTED_PILLARS, AI_ML_SERVICE_TAGS
 
@@ -382,7 +382,7 @@ class ContentProcessor(ContentValidator, ContentCategorizer):
         """
         Process external link with security attributes
         
-        Every absolute (scheme + host) link is forced to open in a new tab with
+        Every external link (scheme://host or protocol-relative //host) is forced to open in a new tab with
         rel="noopener noreferrer nofollow" to prevent reverse tabnabbing.
         Existing rel tokens are kept. Relative links and anchors are unchanged.
         
@@ -395,11 +395,7 @@ class ContentProcessor(ContentValidator, ContentCategorizer):
         Returns:
             Dict with processed link attributes
         """
-        from urllib.parse import urlparse
-        parsed = urlparse(url or '')
-        is_external = bool(parsed.scheme and parsed.netloc)
-        
-        if is_external:
+        if isExternalUrl(url):
             target = '_blank'
         
         processed_link = {
