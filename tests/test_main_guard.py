@@ -3,7 +3,6 @@
 Python 3.14 made forkserver the Linux default. Without the __main__ guard and the
 fork context, Pool() in main.py crashed before any scan ran.
 """
-import multiprocessing
 import os
 import subprocess
 import sys
@@ -27,4 +26,5 @@ def test_import_main_does_not_run_the_scan():
 def test_pool_uses_fork_context_on_linux():
     sys.path.insert(0, REPO)
     import main  # noqa: E402
-    assert main.Pool is multiprocessing.get_context('fork').Pool
+    # get_context(...).Pool is a bound method; check the context it is bound to.
+    assert main.Pool.__self__.get_start_method() == 'fork'
