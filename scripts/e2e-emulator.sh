@@ -26,7 +26,7 @@ LOG_DIR="${E2E_LOG_DIR:-${TMPDIR:-/tmp}/ssv2-e2e}"
 #         for a custom endpoint, so the seed stops before any cluster
 #   services with no simulation/create_test_resources.sh
 FULL_SERVICES=accessanalyzer,acm,apigateway,appsync,athena,backup,bedrock,cloudformation,cloudfront,cloudtrail,cloudwatch,codebuild,cognito,config,dynamodb,ec2,ecr,ecs,eks,elasticache,eventbridge,firehose,glue,guardduty,iam,inspector,kinesis,kms,lambda,opensearch,rds,redshift,route53,s3,sagemaker,secretsmanager,securityhub,sns,sqs,ssm,stepfunctions,wafv2
-FAST_SERVICES=s3,iam,lambda,dynamodb,kms,sqs,sns,ec2,rds,cloudfront
+FAST_SERVICES=s3,iam,lambda,dynamodb,kms,sqs,sns,ec2,rds,cloudfront,cloudtrail,apigateway
 
 case "${E2E_SERVICES:-full}" in
     full) SERVICES=$FULL_SERVICES ;;
@@ -47,10 +47,19 @@ cleanup() { if [ -n "$EMU_PID" ]; then kill "$EMU_PID" 2>/dev/null || true; fi; 
 trap cleanup EXIT
 
 mkdir -p "$LOG_DIR"
+SUMMARY="$LOG_DIR/summary.txt"
+: >"$SUMMARY"
+BIN="${AWS_EMULATOR_BIN:-$(command -v aws-emulator || true)}"
+if [ -x "$BIN" ]; then
+    # Only right for an already-running emulator if it came from the same binary.
+    echo "emulator $("$BIN" --version | head -1)" | tee -a "$SUMMARY"
+else
+    echo "emulator version unknown (no binary; using a running emulator)" | tee -a "$SUMMARY"
+fi
+start=$SECONDS
 if healthy; then
     echo "== Using running emulator on $ENDPOINT"
 else
-    BIN="${AWS_EMULATOR_BIN:-$(command -v aws-emulator || true)}"
     [ -x "$BIN" ] || { echo "No emulator on $ENDPOINT and no aws-emulator binary (set AWS_EMULATOR_BIN)" >&2; exit 2; }
     echo "== Starting $BIN on 127.0.0.1:$EMU_PORT"
     EMULATOR_TELEMETRY=off "$BIN" -b 127.0.0.1 -p "$EMU_PORT" >"$LOG_DIR/aws-emulator.log" 2>&1 &
@@ -58,6 +67,7 @@ else
     for _ in $(seq 120); do healthy && break; sleep 1; done
     healthy || { echo "Emulator did not become healthy" >&2; exit 2; }
 fi
+printf '%-31s %4ss\n' "emulator ready" "$((SECONDS - start))" | tee -a "$SUMMARY"
 
 # Same isolation as utils/CheckRunner.emulatorSession(): drop real credentials,
 # point every AWS call at the emulator.
@@ -79,8 +89,6 @@ sys.exit(0 if ep == os.environ['AWS_ENDPOINT_URL'] else f'Refusing: STS endpoint
 EOF
 
 # Seed every service, even after a failure, so summary.txt shows them all.
-SUMMARY="$LOG_DIR/summary.txt"
-: >"$SUMMARY"
 FAILED=0
 for svc in "${SVC_LIST[@]}"; do
     dir=$svc; [ "$svc" = lambda ] && dir=lambda_
@@ -107,4 +115,5 @@ echo "scan ok $((SECONDS - start))s: $(grep -m1 'Total Resources scanned' "$LOG_
 
 [ -f output.zip ] || { echo "FAIL: output.zip missing" >&2; exit 1; }
 python3 -c "import sys, zipfile; n = zipfile.ZipFile('output.zip').namelist(); sys.exit(0 if any(p.endswith('/index.html') or p == 'index.html' for p in n) else 'FAIL: no index.html in output.zip')"
+echo "total ${SECONDS}s" | tee -a "$SUMMARY"
 echo "== PASS: ${#SVC_LIST[@]} services seeded, scan exit 0, output.zip has index.html"
