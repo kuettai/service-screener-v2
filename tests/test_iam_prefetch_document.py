@@ -40,3 +40,53 @@ def test_default_version_without_document_is_skipped():
     iam._prefetchAll()
 
     assert iam._policyDocumentMap == {'arn:aws:iam::000000000000:policy/WithDoc': doc}
+
+
+def _account(policyDocumentMap, roles, fetched):
+    from services.iam.drivers.IamAccount import IamAccount
+    acct = object.__new__(IamAccount)
+    acct.results = {}
+    acct.roles = roles
+    # One bounded user keeps the user loop on prefetched data (no list_users).
+    acct._authDetails = {'users': [{'UserName': 'u', 'PermissionsBoundary': {'PermissionsBoundaryArn': 'b'}}], 'roles': roles}
+    acct._policyDocumentMap = dict(policyDocumentMap)
+    acct._policyDocumentsCache = dict(policyDocumentMap)
+
+    def get_policy(arn):
+        fetched.append(('get_policy', arn))
+        return {'Policy': {'DefaultVersionId': 'v1'}}
+
+    def get_policy_version(arn, ver):
+        fetched.append(('get_policy_version', arn, ver))
+        return {'PolicyVersion': {'Document': {'Statement': [
+            {'Effect': 'Allow', 'Action': 'iam:CreateRole', 'Resource': '*'}]}}}
+
+    acct._iamPolicy = get_policy
+    acct._iamPolicyVersion = get_policy_version
+    return acct
+
+
+_ARN = 'arn:aws:iam::000000000000:policy/MakeRoles'
+_ROLE = {'RoleName': 'app', 'Path': '/', 'RolePolicyList': [],
+         'AttachedManagedPolicies': [{'PolicyName': 'MakeRoles', 'PolicyArn': _ARN}]}
+
+
+def test_boundary_check_fetches_attached_policy_missing_from_map():
+    fetched = []
+    acct = _account({}, [_ROLE], fetched)
+
+    acct._checkMissingPermissionsBoundaries()
+
+    assert ('get_policy_version', _ARN, 'v1') in fetched
+    assert acct.results['missingPermissionsBoundaries'] == [1, 'Role: app']
+
+
+def test_boundary_check_uses_map_without_api_calls():
+    fetched = []
+    doc = {'Statement': [{'Effect': 'Allow', 'Action': 'iam:CreateRole', 'Resource': '*'}]}
+    acct = _account({_ARN: doc}, [_ROLE], fetched)
+
+    acct._checkMissingPermissionsBoundaries()
+
+    assert fetched == []
+    assert acct.results['missingPermissionsBoundaries'] == [1, 'Role: app']
