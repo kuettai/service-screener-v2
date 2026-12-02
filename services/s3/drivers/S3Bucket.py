@@ -530,24 +530,20 @@ class S3Bucket(Evaluator):
             policy = json.loads(policy_str)
             risky_statements = []
             
-            for idx, statement in enumerate(policy.get('Statement', [])):
+            # iterStatements accepts a single-object Statement as well as a list.
+            for idx, statement in enumerate(PolicyPrincipal.iterStatements(policy)):
                 effect = statement.get('Effect')
                 
                 # Only check Allow statements (Deny with wildcards is actually restrictive)
                 if effect != 'Allow':
                     continue
                 
-                # Check for wildcard principals
-                principal = statement.get('Principal', {})
-                has_wildcard_principal = False
-                
-                if principal == '*':
-                    has_wildcard_principal = True
-                elif isinstance(principal, dict):
-                    # Check various principal formats
-                    aws_principal = principal.get('AWS', '')
-                    if aws_principal == '*' or (isinstance(aws_principal, list) and '*' in aws_principal):
-                        has_wildcard_principal = True
+                # Wildcard principal in any form ("*", {"AWS": "*"}, a list with "*").
+                # Allow + NotPrincipal grants everyone except the listed principals.
+                has_wildcard_principal = (
+                    PolicyPrincipal.principalIsWildcard(statement.get('Principal'))
+                    or 'NotPrincipal' in statement
+                )
                 
                 # Check for wildcard actions
                 actions = statement.get('Action', [])
