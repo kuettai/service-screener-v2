@@ -3,7 +3,11 @@ import os
 
 import pytest
 
-yaml = pytest.importorskip('yaml')
+# CI sets SSV2_REQUIRE_IAC_TESTS so a missing dependency fails instead of skipping
+if os.environ.get('SSV2_REQUIRE_IAC_TESTS'):
+    import yaml
+else:
+    yaml = pytest.importorskip('yaml')
 
 PATH = os.path.join(os.path.dirname(__file__), '..', 'usecases', 'crossAccounts', 'crossAccountRoleCF.yml')
 

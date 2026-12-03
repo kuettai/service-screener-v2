@@ -1,15 +1,21 @@
 """Scheduler use case: the scan image is pinned and the job role is least privilege.
 
-Needs aws-cdk-lib (usecases/scheduler/src/infra/requirements.txt); skipped without it.
+Needs aws-cdk-lib (usecases/scheduler/src/infra/requirements.txt); skipped without it,
+except when SSV2_REQUIRE_IAC_TESTS is set (CI), where a missing dependency fails.
 """
 import os
 import sys
 
 import pytest
 
-cdk = pytest.importorskip("aws_cdk")
-assertions = pytest.importorskip("aws_cdk.assertions")
-pytest.importorskip("aws_solutions_constructs.aws_eventbridge_lambda")
+if os.environ.get('SSV2_REQUIRE_IAC_TESTS'):
+    import aws_cdk as cdk
+    from aws_cdk import assertions
+    import aws_solutions_constructs.aws_eventbridge_lambda  # noqa: F401
+else:
+    cdk = pytest.importorskip("aws_cdk")
+    assertions = pytest.importorskip("aws_cdk.assertions")
+    pytest.importorskip("aws_solutions_constructs.aws_eventbridge_lambda")
 
 INFRA = os.path.join(os.path.dirname(__file__), '..', 'usecases', 'scheduler', 'src', 'infra')
 sys.path.insert(0, INFRA)
