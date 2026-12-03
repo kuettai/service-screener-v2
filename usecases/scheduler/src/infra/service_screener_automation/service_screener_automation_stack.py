@@ -33,8 +33,10 @@ DEFAULT_SCREENER_IMAGE = "yingtingaws/screener-scheduler@sha256:8c93f4a62f9829f1
 
 # Role names the scan job may assume in scanned accounts. They must match the
 # RoleName values used in crossAccounts. Override with CROSS_ACCOUNT_ROLE_NAMES
-# (comma separated). The defaults are the names this repo itself uses.
-DEFAULT_CROSS_ACCOUNT_ROLE_NAMES = "ServiceScreenerAutomationRole,ServiceScreenerAssumeRole"
+# (comma separated). The defaults are the names this repo itself uses, plus
+# OrganizationAccountAccessRole (the scheduler README example and the
+# scripts/organizationAccountsInit.py default), so existing setups keep working.
+DEFAULT_CROSS_ACCOUNT_ROLE_NAMES = "ServiceScreenerAutomationRole,ServiceScreenerAssumeRole,OrganizationAccountAccessRole"
 
 def screenerImage():
     image = environ.get("SCREENER_IMAGE", "").strip() or DEFAULT_SCREENER_IMAGE

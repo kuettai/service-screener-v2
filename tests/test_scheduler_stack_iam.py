@@ -83,6 +83,29 @@ def test_role_names_refuse_wildcards_and_empty(monkeypatch, names):
         ssa.crossAccountRoleArns()
 
 
+def test_role_names_default_list(monkeypatch):
+    # Existing setups using OrganizationAccountAccessRole must keep working after redeploy
+    monkeypatch.delenv('CROSS_ACCOUNT_ROLE_NAMES', raising=False)
+    assert ssa.crossAccountRoleArns() == [
+        'arn:aws:iam::*:role/ServiceScreenerAutomationRole',
+        'arn:aws:iam::*:role/ServiceScreenerAssumeRole',
+        'arn:aws:iam::*:role/OrganizationAccountAccessRole',
+    ]
+
+
+def test_role_names_override_replaces_default(monkeypatch):
+    monkeypatch.setenv('CROSS_ACCOUNT_ROLE_NAMES', 'ServiceScreenerAutomationRole')
+    assert ssa.crossAccountRoleArns() == ['arn:aws:iam::*:role/ServiceScreenerAutomationRole']
+
+
+def test_synth_assume_role_default(monkeypatch):
+    tpl = _template(monkeypatch)
+    assume = [rs for _, acts, rs in _statements(tpl) if 'sts:AssumeRole' in acts]
+    assert len(assume) == 1
+    assert sorted(assume[0]) == sorted(ssa.crossAccountRoleArns())
+    assert 'arn:aws:iam::*:role/OrganizationAccountAccessRole' in assume[0]
+
+
 def test_role_names_build_arns(monkeypatch):
     monkeypatch.setenv('CROSS_ACCOUNT_ROLE_NAMES', 'OrganizationAccountAccessRole, path/to/Role ')
     assert ssa.crossAccountRoleArns() == [

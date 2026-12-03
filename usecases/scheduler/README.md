@@ -69,7 +69,8 @@ export BUCKET_NAME="<insert name>"
 
 ## Optional, read by cdk deploy
 ## Role names the scan job may assume in other accounts. Must match the RoleName values in CROSSACCOUNTS.
-## Comma separated. Default: ServiceScreenerAutomationRole,ServiceScreenerAssumeRole
+## Comma separated. Default: ServiceScreenerAutomationRole,ServiceScreenerAssumeRole,OrganizationAccountAccessRole
+## Setting it replaces the default list.
 # export CROSS_ACCOUNT_ROLE_NAMES="<insert role names>"
 ## Scan container image, pinned by digest or a fixed version tag (latest is refused).
 ## Default: the yingtingaws/screener-scheduler digest set in service_screener_automation_stack.py
@@ -87,6 +88,12 @@ export CROSS_ACCOUNT_ROLE_NAMES="OrganizationAccountAccessRole"
 ```
 
 The scan job can only assume the roles named in `CROSS_ACCOUNT_ROLE_NAMES`, in any account. If you add a config whose `RoleName` is not in that list, add it and run `cdk deploy` again.
+
+### Upgrade note: cross-account role names
+
+Older versions of this stack let the scan job assume any role (`sts:AssumeRole` on `*`). It now assumes only the role names in `CROSS_ACCOUNT_ROLE_NAMES`. The default list is `ServiceScreenerAutomationRole`, `ServiceScreenerAssumeRole` and `OrganizationAccountAccessRole`, so setups that use one of these keep working after `cdk deploy` with no change.
+
+If any `RoleName` in your `CROSSACCOUNTS` is another name, set `CROSS_ACCOUNT_ROLE_NAMES` to every name you use before you redeploy. Otherwise the scan fails at run time, and the Batch job log shows `Cross Account Roles failed`. To allow fewer roles than the default, set `CROSS_ACCOUNT_ROLE_NAMES` to just those names.
 
 Here are some example on FREQUENCY format
 ```
