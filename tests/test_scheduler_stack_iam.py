@@ -106,11 +106,13 @@ def test_synth_no_service_wildcard_actions(monkeypatch):
 
 
 def test_synth_only_expected_star_resources(monkeypatch):
-    # Only an action with no resource-level permissions, plus the CDK-owned
-    # custom resource behind event_bridge_enabled, is on "*"
+    # Only an action with no resource-level permissions is on "*". The CDK-owned
+    # custom resource behind event_bridge_enabled may also put
+    # s3:PutBucketNotification on "*"; newer aws-cdk-lib scopes it to the bucket.
     tpl = _template(monkeypatch)
     star = {a for _, acts, rs in _statements(tpl) if '*' in rs for a in acts}
-    assert star == {'iam:SetSecurityTokenServicePreferences', 's3:PutBucketNotification'}, star
+    assert 'iam:SetSecurityTokenServicePreferences' in star, star
+    assert star - {'s3:PutBucketNotification'} == {'iam:SetSecurityTokenServicePreferences'}, star
 
 
 def test_synth_removed_actions(monkeypatch):
