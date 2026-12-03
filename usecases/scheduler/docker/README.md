@@ -25,3 +25,32 @@ If you would like to use your own Docker image, set `SCREENER_IMAGE` before `cdk
 ```
 export SCREENER_IMAGE="<docker username>/<repository>@sha256:<digest>"
 ```
+
+### Private Amazon ECR images
+
+The stack pulls the image with `ecs.ContainerImage.from_registry`, which works for public registries as is. It does not give the Batch job's execution role any ECR rights. A private ECR image therefore fails with `CannotPullContainerError` until you grant pull access.
+
+After `cdk deploy`, find the job definition's execution role in the CloudFormation stack's resources (the `AWS::IAM::Role` whose logical ID starts with `ScreenerContainerExecutionRole`). Add this policy to it, with your Region, account and repository:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "ecr:GetAuthorizationToken",
+      "Resource": "*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchGetImage",
+        "ecr:GetDownloadUrlForLayer"
+      ],
+      "Resource": "arn:aws:ecr:<region>:<account id>:repository/<repository>"
+    }
+  ]
+}
+```
+
+`ecr:GetAuthorizationToken` has no resource-level permissions, so it must be on `*`. The other two are limited to your repository. The managed policy `AmazonECSTaskExecutionRolePolicy` also covers them, but on every repository. If the repository is in another account, its repository policy must also allow this role `ecr:BatchGetImage` and `ecr:GetDownloadUrlForLayer`.
