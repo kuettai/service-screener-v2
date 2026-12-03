@@ -1,0 +1,96 @@
+"""Scheduler use case: the scan image is pinned and the job role is least privilege.
+
+Needs aws-cdk-lib (usecases/scheduler/src/infra/requirements.txt); skipped without it.
+"""
+import os
+import sys
+
+import pytest
+
+cdk = pytest.importorskip("aws_cdk")
+assertions = pytest.importorskip("aws_cdk.assertions")
+pytest.importorskip("aws_solutions_constructs.aws_eventbridge_lambda")
+
+INFRA = os.path.join(os.path.dirname(__file__), '..', 'usecases', 'scheduler', 'src', 'infra')
+sys.path.insert(0, INFRA)
+
+from service_screener_automation import service_screener_automation_stack as ssa  # noqa: E402
+
+
+def _template(monkeypatch, **env):
+    monkeypatch.setenv('BUCKET_NAME', 'unit-test-bucket')
+    for k in ('SCREENER_IMAGE', 'CROSS_ACCOUNT_ROLE_NAMES'):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    app = cdk.App()
+    stack = ssa.ServiceScreenerAutomationStack(app, 'T', env=cdk.Environment(account='111122223333', region='us-east-1'))
+    return assertions.Template.from_stack(stack).to_json()
+
+
+def _statements(tpl):
+    out = []
+    for res in tpl['Resources'].values():
+        if res['Type'] == 'AWS::IAM::Policy':
+            for st in res['Properties']['PolicyDocument']['Statement']:
+                acts = st['Action'] if isinstance(st['Action'], list) else [st['Action']]
+                rs = st['Resource'] if isinstance(st['Resource'], list) else [st['Resource']]
+                out.append((res['Properties']['PolicyName'], acts, rs))
+    return out
+
+
+def _image(tpl):
+    for res in tpl['Resources'].values():
+        if res['Type'] == 'AWS::Batch::JobDefinition':
+            return res['Properties']['ContainerProperties']['Image']
+
+
+@pytest.mark.parametrize('image', [
+    'yingtingaws/screener-scheduler@sha256:' + 'a' * 64,
+    'example.com:5000/team/screener:1.2.3',
+])
+def test_screener_image_accepts_pinned(monkeypatch, image):
+    monkeypatch.setenv('SCREENER_IMAGE', image)
+    assert ssa.screenerImage() == image
+
+
+@pytest.mark.parametrize('image', [
+    'yingtingaws/screener-scheduler:latest',
+    'yingtingaws/screener-scheduler',
+    'example.com:5000/team/screener',
+])
+def test_screener_image_refuses_mutable(monkeypatch, image):
+    monkeypatch.setenv('SCREENER_IMAGE', image)
+    with pytest.raises(ValueError):
+        ssa.screenerImage()
+
+
+def test_default_image_is_digest(monkeypatch):
+    monkeypatch.delenv('SCREENER_IMAGE', raising=False)
+    assert '@sha256:' in ssa.screenerImage()
+
+
+@pytest.mark.parametrize('names', ['*', 'Role*', 'a b', ' , '])
+def test_role_names_refuse_wildcards_and_empty(monkeypatch, names):
+    monkeypatch.setenv('CROSS_ACCOUNT_ROLE_NAMES', names)
+    with pytest.raises(ValueError):
+        ssa.crossAccountRoleArns()
+
+
+def test_role_names_build_arns(monkeypatch):
+    monkeypatch.setenv('CROSS_ACCOUNT_ROLE_NAMES', 'OrganizationAccountAccessRole, path/to/Role ')
+    assert ssa.crossAccountRoleArns() == [
+        'arn:aws:iam::*:role/OrganizationAccountAccessRole',
+        'arn:aws:iam::*:role/path/to/Role',
+    ]
+
+
+def test_synth_job_image_pinned(monkeypatch):
+    tpl = _template(monkeypatch)
+    assert _image(tpl) == ssa.DEFAULT_SCREENER_IMAGE
+
+
+def test_synth_assume_role_scoped(monkeypatch):
+    tpl = _template(monkeypatch, CROSS_ACCOUNT_ROLE_NAMES='OrganizationAccountAccessRole')
+    assume = [rs for _, acts, rs in _statements(tpl) if 'sts:AssumeRole' in acts]
+    assert assume == [['arn:aws:iam::*:role/OrganizationAccountAccessRole']]

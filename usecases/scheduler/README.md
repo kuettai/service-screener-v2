@@ -67,6 +67,14 @@ export FREQUENCY="<insert cron expression>"
 export CROSSACCOUNTS="<ProperCrossAccountsJSON or empty>"
 export BUCKET_NAME="<insert name>" 
 
+## Optional, read by cdk deploy
+## Role names the scan job may assume in other accounts. Must match the RoleName values in CROSSACCOUNTS.
+## Comma separated. Default: ServiceScreenerAutomationRole,ServiceScreenerAssumeRole
+# export CROSS_ACCOUNT_ROLE_NAMES="<insert role names>"
+## Scan container image, pinned by digest or a fixed version tag (latest is refused).
+## Default: the yingtingaws/screener-scheduler digest set in service_screener_automation_stack.py
+# export SCREENER_IMAGE="<image>@sha256:<digest>"
+
 ### Example
 export NAME="scheduler-sample" 
 export EMAIL_LIST="scheduler@amazon.com"
@@ -75,7 +83,10 @@ export REGIONS="ap-southeast-1, us-east-1"
 export FREQUENCY="cron(1 9 * * ? *)" 
 export CROSSACCOUNTS='{"general": {"IncludeThisAccount": true,"RoleName": "OrganizationAccountAccessRole","ExternalId": ""},"accountLists": {"123456789": {}}}'
 export BUCKET_NAME="example-scheduler"
+export CROSS_ACCOUNT_ROLE_NAMES="OrganizationAccountAccessRole"
 ```
+
+The scan job can only assume the roles named in `CROSS_ACCOUNT_ROLE_NAMES`, in any account. If you add a config whose `RoleName` is not in that list, add it and run `cdk deploy` again.
 
 Here are some example on FREQUENCY format
 ```

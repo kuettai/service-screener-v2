@@ -21,7 +21,41 @@ from aws_cdk.aws_lambda_python_alpha import (
     PythonFunction,
 )
 from os import path, environ
+import re
 from constructs import Construct
+
+# Scan image, pinned by digest so a re-pushed tag cannot change what runs.
+# This is yingtingaws/screener-scheduler:latest as published on 2024-10-14.
+# Override with the SCREENER_IMAGE environment variable (digest or fixed tag).
+DEFAULT_SCREENER_IMAGE = "yingtingaws/screener-scheduler@sha256:8c93f4a62f9829f1b739522c4156e561ce28fc035c6bf5dab63f58087435b6f6"
+
+# Role names the scan job may assume in scanned accounts. They must match the
+# RoleName values used in crossAccounts. Override with CROSS_ACCOUNT_ROLE_NAMES
+# (comma separated). The defaults are the names this repo itself uses.
+DEFAULT_CROSS_ACCOUNT_ROLE_NAMES = "ServiceScreenerAutomationRole,ServiceScreenerAssumeRole"
+
+def screenerImage():
+    image = environ.get("SCREENER_IMAGE", "").strip() or DEFAULT_SCREENER_IMAGE
+    if "@sha256:" not in image:
+        tag = image.rsplit("/", 1)[-1].partition(":")[2]
+        if not tag or tag == "latest":
+            raise ValueError("SCREENER_IMAGE must be pinned by digest (@sha256:...) or a fixed tag, not latest: " + image)
+    return image
+
+def crossAccountRoleArns():
+    names = environ.get("CROSS_ACCOUNT_ROLE_NAMES", "").strip() or DEFAULT_CROSS_ACCOUNT_ROLE_NAMES
+    arns = []
+    for name in names.split(","):
+        name = name.strip().strip("/")
+        if not name:
+            continue
+        # IAM role name or path/name; no wildcards
+        if not re.fullmatch(r"[\w+=.@/-]{1,512}", name):
+            raise ValueError("Invalid role name in CROSS_ACCOUNT_ROLE_NAMES: " + name)
+        arns.append("arn:aws:iam::*:role/" + name)
+    if not arns:
+        raise ValueError("CROSS_ACCOUNT_ROLE_NAMES is empty")
+    return arns
 
 class ServiceScreenerAutomationStack(Stack):
 
@@ -80,9 +114,14 @@ class ServiceScreenerAutomationStack(Stack):
             resources=[bucket.bucket_arn+"/*"],
             actions=["s3:PutObject", "s3:GetObject","s3:DeleteObject"]
         ))
+        # This action has no resource-level permissions
         job_role_.add_to_policy(iam.PolicyStatement(
             resources=["*"],
-            actions=["iam:SetSecurityTokenServicePreferences", "sts:AssumeRole"]
+            actions=["iam:SetSecurityTokenServicePreferences"]
+        ))
+        job_role_.add_to_policy(iam.PolicyStatement(
+            resources=crossAccountRoleArns(),
+            actions=["sts:AssumeRole"]
         ))
         job_role_.add_managed_policy(iam.ManagedPolicy.from_aws_managed_policy_name("ReadOnlyAccess"))
         job_role_.add_to_policy(iam.PolicyStatement(
@@ -92,7 +131,7 @@ class ServiceScreenerAutomationStack(Stack):
         #Job Definition
         job_defn = batch.EcsJobDefinition(self, "JobDefn",
             container=batch.EcsFargateContainerDefinition(self, "ScreenerContainer",
-                image=ecs.ContainerImage.from_registry("yingtingaws/screener-scheduler:latest"),
+                image=ecs.ContainerImage.from_registry(screenerImage()),
                 memory= Size.mebibytes(4096),
                 cpu=2,
                 ephemeral_storage_size=Size.gibibytes(30),
