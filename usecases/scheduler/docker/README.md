@@ -26,6 +26,20 @@ If you would like to use your own Docker image, set `SCREENER_IMAGE` before `cdk
 export SCREENER_IMAGE="<docker username>/<repository>@sha256:<digest>"
 ```
 
+### About the pinned default image
+
+The stack's default `DEFAULT_SCREENER_IMAGE` (in `src/infra/service_screener_automation/service_screener_automation_stack.py`) is `yingtingaws/screener-scheduler:latest` as published on 2024-10-14. The default `BASE_IMAGE` in `Dockerfile` is a different, later push of `yingtingaws/screener-scheduler-base`. So building from these Dockerfiles does not reproduce the image the stack runs. The pinned image holds Service Screener code from aws-samples `main` at `ccfb2c1` (2024-09-19), so it does not include later fixes.
+
+### Refreshing the pinned image (maintainers)
+
+1. Build the base image with `--build-arg SSV2_REF=<commit sha>` set to the release commit.
+2. Build the scheduler image with `--build-arg BASE_IMAGE=<base image>@sha256:<base digest>`.
+3. Push both, then read each digest with `docker inspect --format '{{index .RepoDigests 0}}' <image>`.
+4. In a pull request, set `BASE_IMAGE` in `Dockerfile` to the new base digest and `DEFAULT_SCREENER_IMAGE` in the stack to the new scheduler digest, so the two match again.
+5. Run `cdk synth` and the tests in `tests/test_scheduler_stack_iam.py`.
+
+Users who do not want to wait for a refresh can build their own image and set `SCREENER_IMAGE`, as above.
+
 ### Private Amazon ECR images
 
 The stack pulls the image with `ecs.ContainerImage.from_registry`, which works for public registries as is. It does not give the Batch job's execution role any ECR rights. A private ECR image therefore fails with `CannotPullContainerError` until you grant pull access.

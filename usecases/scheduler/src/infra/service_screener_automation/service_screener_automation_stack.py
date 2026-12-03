@@ -25,7 +25,9 @@ import re
 from constructs import Construct
 
 # Scan image, pinned by digest so a re-pushed tag cannot change what runs.
-# This is yingtingaws/screener-scheduler:latest as published on 2024-10-14.
+# This is yingtingaws/screener-scheduler:latest as published on 2024-10-14. Its base
+# is not the BASE_IMAGE default in docker/Dockerfile; see docker/README.md for how
+# to refresh both pins together.
 # Override with the SCREENER_IMAGE environment variable (digest or fixed tag).
 DEFAULT_SCREENER_IMAGE = "yingtingaws/screener-scheduler@sha256:8c93f4a62f9829f1b739522c4156e561ce28fc035c6bf5dab63f58087435b6f6"
 
