@@ -94,3 +94,39 @@ def test_synth_assume_role_scoped(monkeypatch):
     tpl = _template(monkeypatch, CROSS_ACCOUNT_ROLE_NAMES='OrganizationAccountAccessRole')
     assume = [rs for _, acts, rs in _statements(tpl) if 'sts:AssumeRole' in acts]
     assert assume == [['arn:aws:iam::*:role/OrganizationAccountAccessRole']]
+
+
+def _actions(tpl):
+    return {a for _, acts, _ in _statements(tpl) for a in acts}
+
+
+def test_synth_no_service_wildcard_actions(monkeypatch):
+    for a in _actions(_template(monkeypatch)):
+        assert not a.endswith(':*'), a
+
+
+def test_synth_only_expected_star_resources(monkeypatch):
+    # Only an action with no resource-level permissions, plus the CDK-owned
+    # custom resource behind event_bridge_enabled, is on "*"
+    tpl = _template(monkeypatch)
+    star = {a for _, acts, rs in _statements(tpl) if '*' in rs for a in acts}
+    assert star == {'iam:SetSecurityTokenServicePreferences', 's3:PutBucketNotification'}, star
+
+
+def test_synth_removed_actions(monkeypatch):
+    acts = _actions(_template(monkeypatch))
+    for a in ('s3:DeleteObject', 'scheduler:*', 'sns:*', 'dynamodb:Scan', 'dynamodb:Query'):
+        assert a not in acts, a
+    for a in ('s3:PutObject', 's3:GetObject', 's3:ListBucket', 'sts:AssumeRole',
+              'scheduler:CreateSchedule', 'scheduler:UpdateSchedule', 'scheduler:DeleteSchedule',
+              'sns:CreateTopic', 'sns:DeleteTopic', 'sns:Subscribe', 'sns:Unsubscribe',
+              'sns:ListSubscriptionsByTopic', 'sns:ListTopics', 'sns:Publish', 'batch:SubmitJob',
+              'cloudformation:CreateStack'):
+        assert a in acts, a
+
+
+def test_synth_bucket_denies_plain_http(monkeypatch):
+    tpl = _template(monkeypatch)
+    pols = [r for r in tpl['Resources'].values() if r['Type'] == 'AWS::S3::BucketPolicy']
+    sts = [s for p in pols for s in p['Properties']['PolicyDocument']['Statement']]
+    assert any(s['Effect'] == 'Deny' and s.get('Condition', {}).get('Bool', {}).get('aws:SecureTransport') == 'false' for s in sts)

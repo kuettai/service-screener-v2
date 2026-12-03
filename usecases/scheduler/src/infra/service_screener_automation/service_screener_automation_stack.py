@@ -88,6 +88,7 @@ class ServiceScreenerAutomationStack(Stack):
         bucket = s3.Bucket(self, bucket_name,
             block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
             encryption=s3.BucketEncryption.S3_MANAGED,
+            enforce_ssl=True,
             versioned=True,
             removal_policy=RemovalPolicy.RETAIN,
             event_bridge_enabled=True
@@ -110,9 +111,10 @@ class ServiceScreenerAutomationStack(Stack):
             assumed_by=iam.ServicePrincipal("ecs-tasks.amazonaws.com"),
             description="Screener ECS JOB Scheduler Role"
         )
+        # docker-entrypoint.sh only uploads results (aws s3 cp)
         job_role_.add_to_policy(iam.PolicyStatement(
             resources=[bucket.bucket_arn+"/*"],
-            actions=["s3:PutObject", "s3:GetObject","s3:DeleteObject"]
+            actions=["s3:PutObject"]
         ))
         # This action has no resource-level permissions
         job_role_.add_to_policy(iam.PolicyStatement(
@@ -124,8 +126,9 @@ class ServiceScreenerAutomationStack(Stack):
             actions=["sts:AssumeRole"]
         ))
         job_role_.add_managed_policy(iam.ManagedPolicy.from_aws_managed_policy_name("ReadOnlyAccess"))
+        # utils/CfnTrail.py creates (and may delete) an empty "ssv2-" stack
         job_role_.add_to_policy(iam.PolicyStatement(
-            resources=["*"],
+            resources=["arn:aws:cloudformation:*:"+self.account+":stack/ssv2-*"],
             actions=["cloudformation:CreateStack","cloudformation:DeleteStack"]
         ))
         #Job Definition
@@ -141,10 +144,6 @@ class ServiceScreenerAutomationStack(Stack):
                 assign_public_ip=True,
             ),
         )
-        job_defn.container.execution_role.add_to_policy(iam.PolicyStatement(
-            resources=[bucket.bucket_arn],
-            actions=["s3:PutObject", "s3:GetObject","s3:DeleteObject"]
-        ))
 
         eb_role = iam.Role(self, "ScreenerEbRole",
             assumed_by=iam.ServicePrincipal("scheduler.amazonaws.com"),
@@ -155,7 +154,11 @@ class ServiceScreenerAutomationStack(Stack):
             actions=["iam:PassRole"]
         ))
         eb_role.add_to_policy(iam.PolicyStatement(
-            resources=["arn:aws:batch:"+self.region+":"+self.account+":*"],
+            resources=[
+                job_queue.job_queue_arn,
+                "arn:aws:batch:"+self.region+":"+self.account+":job-definition/"+job_defn.job_definition_name,
+                "arn:aws:batch:"+self.region+":"+self.account+":job-definition/"+job_defn.job_definition_name+":*",
+            ],
             actions=["batch:SubmitJob"]
         ))
         #EventBridge Definitions
@@ -195,15 +198,22 @@ class ServiceScreenerAutomationStack(Stack):
             # filters=[lambda_.FilterCriteria.filter({"event_name": lambda_.FilterRule.or_("INSERT", "UPDATE")})],
         ))
         #Update function's role
+        # The stream read permissions come from DynamoEventSource; the
+        # function never reads the table itself.
         update_role = update_fn.role
-        table.grant_read_data(update_role)
+        # configUpdater.py: create/update/delete_schedule in the group only
         update_role.add_to_policy(iam.PolicyStatement(
-            resources=["arn:aws:scheduler:"+self.region+":"+self.account+":*"],
-            actions=["scheduler:*"]
+            resources=["arn:aws:scheduler:"+self.region+":"+self.account+":schedule/"+cfn_schedule_group.name+"/ScreenerScheduler-*"],
+            actions=["scheduler:CreateSchedule", "scheduler:UpdateSchedule", "scheduler:DeleteSchedule"]
+        ))
+        # configUpdater.py: manage its own "<prefix>-<config>" topics only
+        update_role.add_to_policy(iam.PolicyStatement(
+            resources=["arn:aws:sns:"+self.region+":"+self.account+":"+prefix+"-*"],
+            actions=["sns:CreateTopic", "sns:DeleteTopic", "sns:ListSubscriptionsByTopic", "sns:Subscribe", "sns:Unsubscribe"]
         ))
         update_role.add_to_policy(iam.PolicyStatement(
-            resources=["arn:aws:sns:"+self.region+":"+self.account+":"+"*"],
-            actions=["sns:*"]
+            resources=["arn:aws:sns:"+self.region+":"+self.account+":*"],
+            actions=["sns:ListTopics"]
         ))
         update_role.add_to_policy(iam.PolicyStatement(
             resources=[eb_role.role_arn],
@@ -264,7 +274,8 @@ class ServiceScreenerAutomationStack(Stack):
         
         event_lambda.lambda_function.role.add_to_policy(iam.PolicyStatement(
             resources=[bucket.bucket_arn, bucket.bucket_arn+"/*"],
-            actions=["s3:PutObject", "s3:GetObject","s3:DeleteObject", "s3:ListBucket"]
+            # resultProcesser.py: list_objects_v2 and download_file only
+            actions=["s3:GetObject", "s3:ListBucket"]
         ))
         # In your __init__ method, after creating the DynamoDB table:
         CfnOutput(self, "DynamoDBTableName", 
