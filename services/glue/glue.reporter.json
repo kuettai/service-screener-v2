@@ -209,7 +209,7 @@
 	},
 	"GlueVersionCurrent": {
 		"category": "P",
-		"^description": "{$COUNT} Glue Spark job(s) run a Glue version older than 6.0. Glue 0.9, 1.0 and 2.0 reached end of life on 2026-04-01 and can no longer start job runs. Glue 3.0 to 5.x still run but miss the lower pricing introduced with 6.0 and the Graviton workers that need 6.0 or later. Upgrade to Glue 6.1. Python shell and Ray jobs are not checked.",
+		"^description": "{$COUNT} Glue Spark job(s) run a Glue version older than 6.0. Glue 0.9, 1.0 and 2.0 reached end of life on 2026-04-01 and can no longer start job runs. Glue 3.0 to 5.x still run but miss the lower pricing introduced with 6.0 and the Graviton workers that need 6.0 or later. Upgrade to Glue 6.1. Python shell jobs are flagged only when end of life: Glue 1.0 with Python 2 (end of life 2026-04-01) or Python 3.6 (end of life 2026-06-01); move them to GlueVersion 6.0 with PythonVersion 3. Ray jobs are not checked.",
 		"shortDesc": "Use latest Glue version for ETL jobs",
 		"criticality": "M",
 		"downtime": 0,

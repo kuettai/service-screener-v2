@@ -237,13 +237,33 @@ def test_glue_version_missing_defaults_to_09_end_of_life():
     assert d.results['GlueVersionCurrent'][0] == -1
 
 
-@pytest.mark.parametrize('command', ['pythonshell', 'glueray'])
-def test_glue_version_skips_python_shell_and_ray(command):
-    d = _job(GlueVersion='1.0', Command={'Name': command})
+def test_glue_version_skips_ray():
+    d = _job(GlueVersion='1.0', Command={'Name': 'glueray'})
     d._checkGlueVersionCurrent()
     d._checkGlueGravitonWorker()
     assert 'GlueVersionCurrent' not in d.results
     assert 'GlueGravitonWorker' not in d.results
+
+
+@pytest.mark.parametrize('glue,python,expected', [
+    ('1.0', '2', -1), ('1.0', '3', -1), ('1.0', None, -1), ('0.9', '2', -1), (None, '2', -1),
+    ('3.0', '3.6', -1), ('6.0', '2', -1),
+    ('3.0', '3.9', None), ('6.0', '3', None), ('6.0', '3.9', None), ('abc', '3.9', None),
+])
+def test_glue_python_shell_flags_only_end_of_life(glue, python, expected):
+    command = {'Name': 'pythonshell'}
+    if python:
+        command['PythonVersion'] = python
+    kw = {'Command': command}
+    if glue:
+        kw['GlueVersion'] = glue
+    d = _job(**kw)
+    d._checkGlueVersionCurrent()
+    d._checkGlueGravitonWorker()
+    assert (d.results.get('GlueVersionCurrent') or [None])[0] == expected
+    assert 'GlueGravitonWorker' not in d.results
+    if expected:
+        assert 'End-of-life Python shell' in d.results['GlueVersionCurrent'][1]
 
 
 @pytest.mark.parametrize('version,worker,expected', [
@@ -332,6 +352,27 @@ def test_ebs_adaptive_volume(vtype, size, expected):
     assert (d.results.get('EBSAdaptiveVolume') or [None])[0] == expected
 
 
+MULTI_AZ = {'ConfigurationType': 'multi-az-1',
+            'StandbyAvailabilityZones': [{'AvailabilityZone': 'us-east-1b', 'AvailabilityZoneId': 'use1-az2'}]}
+
+
+@pytest.mark.parametrize('vtype,size', [('io2', 100), ('gp3', 600)])
+@pytest.mark.parametrize('change', [
+    {'MultiAvailabilityZoneConfiguration': MULTI_AZ},
+    {'MultiAttachEnabled': True},
+])
+def test_ebs_adaptive_volume_skips_multi_az_and_multi_attach(vtype, size, change):
+    d = _ebs(_volume(VolumeType=vtype, Size=size, **change))
+    d._checkEBSAdaptiveVolume()
+    assert 'EBSAdaptiveVolume' not in d.results
+
+
+def test_ebs_adaptive_volume_multi_attach_false_still_flags():
+    d = _ebs(_volume(VolumeType='io2', MultiAttachEnabled=False))
+    d._checkEBSAdaptiveVolume()
+    assert d.results['EBSAdaptiveVolume'][0] == -1
+
+
 def test_ebs_new_types_in_botocore_model():
     m = _client('ec2').meta.service_model
     assert {'gp3a', 'io2a'} <= set(m.shape_for('VolumeType').enum)
@@ -356,6 +397,32 @@ def test_ebs_trim_disabled_with_snapshots_flags():
     d, st = _trimRun(_volume(TrimOnAttach='disabled'), [SNAP])
     st.assert_no_pending_responses()
     assert d.results['EBSTrimDisabled'] == [-1, 'TrimOnAttach disabled, 1 snapshot(s)']
+
+
+def test_ebs_trim_disabled_on_xen_instance_is_skipped_without_reading_snapshots():
+    xen = dict(INSTANCE, Hypervisor='xen')
+    ec2 = _client('ec2')
+    d = _ebs(_volume(TrimOnAttach='disabled'), ec2=ec2, instances={xen['InstanceId']: xen})
+    with Stubber(ec2):  # no responses queued: any describe_snapshots call would raise
+        d._checkEBSTrimDisabled()
+    assert 'EBSTrimDisabled' not in d.results
+
+
+def test_ebs_trim_disabled_on_nitro_instance_flags():
+    nitro = dict(INSTANCE, Hypervisor='nitro')
+    ec2 = _client('ec2')
+    st = Stubber(ec2)
+    st.add_response('describe_snapshots', {'Snapshots': [SNAP]},
+                    {'Filters': [{'Name': 'volume-id', 'Values': ['vol-0123456789abcdef0']}]})
+    d = _ebs(_volume(TrimOnAttach='disabled'), ec2=ec2, instances={nitro['InstanceId']: nitro})
+    with st:
+        d._checkEBSTrimDisabled()
+    assert d.results['EBSTrimDisabled'][0] == -1
+
+
+def test_ebs_trim_disabled_unattached_volume_unchanged():
+    d, _ = _trimRun(_volume(TrimOnAttach='disabled', Attachments=[], State='available'), [SNAP])
+    assert d.results['EBSTrimDisabled'][0] == -1
 
 
 def test_ebs_trim_disabled_without_snapshots_is_not_flagged():
@@ -463,26 +530,36 @@ def _budget(name, filterExpression=None):
 
 BEDROCK_FILTER = {'Dimensions': {'Key': 'SERVICE', 'Values': ['Amazon Bedrock']}}
 
+# DescribeBudgets(Metrics=...) is in botocore >= 1.44.17; the floor is 1.44.16.
+needsAiBudgetModel = pytest.mark.skipif(
+    'Metrics' not in _client('budgets').meta.service_model.operation_model('DescribeBudgets').input_shape.members,
+    reason='botocore < 1.44.17 has no DescribeBudgets Metrics parameter')
+
 
 def test_bedrock_unused_region_has_no_result():
     assert _bedrock(invocations=0) is None
 
 
+@needsAiBudgetModel
 def test_bedrock_used_without_ai_budget_fails():
     status, msg = _bedrock(budgets=[])
     assert status == -1
     assert 'no AI cost budget' in msg
+    assert 'management-account budget is not visible' in msg
 
 
+@needsAiBudgetModel
 def test_bedrock_ai_budget_covering_bedrock_passes():
     assert _bedrock(budgets=[_budget('ai', BEDROCK_FILTER)])[0] == 1
 
 
+@needsAiBudgetModel
 def test_bedrock_ai_budget_not_naming_bedrock_is_unknown():
     kiroOnly = {'Dimensions': {'Key': 'SERVICE', 'Values': ['Kiro']}}
     assert _bedrock(budgets=[_budget('kiro', kiroOnly)])[0] == 0
 
 
+@needsAiBudgetModel
 def test_bedrock_budgets_access_denied_is_unable_to_evaluate():
     assert _bedrock(budgetError='AccessDeniedException') == [0, 'Unable to evaluate (AccessDeniedException)']
 
@@ -499,6 +576,30 @@ def test_bedrock_old_botocore_without_metrics_param():
         report='Unknown parameter in input: "Metrics"')
     d = BedrockAccount([], [], None, MagicMock(), bud, cw)
     d._checkBedrockNoAiBudget()
+    assert d.results['bedrockNoAiBudget'] == [0, 'Unable to evaluate (AI cost budgets need boto3 >= 1.44.17)']
+
+
+def test_bedrock_real_botocore_without_metrics_param_degrades_to_unknown():
+    """The boto3 floor is 1.44.16 and DescribeBudgets(Metrics=...) arrived in
+    1.44.17. A real client's own validator must raise ParamValidationError
+    before any request, and the rule must answer 0. On botocore >= 1.44.17 the
+    two new members are taken out of this client's model to get the 1.44.16
+    request shape."""
+    bud = _client('budgets')
+    members = bud.meta.service_model.operation_model('DescribeBudgets').input_shape.members
+    for name in ('Metrics', 'ShowFilterExpression'):
+        members.pop(name, None)
+    sent = []
+
+    def _noSend(request, **kw):  # a request that passed validation lands here
+        sent.append(request)
+        raise AssertionError('DescribeBudgets passed validation and was sent')
+    bud.meta.events.register('before-send.budgets.DescribeBudgets', _noSend)
+    cw = MagicMock()
+    cw.get_metric_data.return_value = {'MetricDataResults': [{'Values': [3.0]}]}
+    d = BedrockAccount([], [], None, MagicMock(), bud, cw)
+    d._checkBedrockNoAiBudget()
+    assert sent == []
     assert d.results['bedrockNoAiBudget'] == [0, 'Unable to evaluate (AI cost budgets need boto3 >= 1.44.17)']
 
 

@@ -209,7 +209,10 @@ class BedrockAccount(Evaluator):
 
         used = f"{int(invocations)} Bedrock invocation(s) in the last {self.BEDROCK_USAGE_DAYS} days"
         if not budgets:
-            self.results[key] = [-1, f"{used} and no AI cost budget"]
+            # A management-account budget over all linked accounts is not
+            # returned to a member account, so the message says so.
+            self.results[key] = [-1, f"{used} and no AI cost budget in this account "
+                                     "(an Organizations management-account budget is not visible here)"]
             return
         bedrock = [b.get('BudgetName', '?') for b in budgets
                    if 'bedrock' in json.dumps(

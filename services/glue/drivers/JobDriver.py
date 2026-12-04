@@ -263,18 +263,34 @@ class JobDriver(Evaluator):
         elif workerType in self.GRAVITON_TWIN_WORKERS:
             self.results['GlueGravitonWorker'] = [-1, f'{workerType} -> {workerType}.GRAVITON']
 
+    ## Python shell: Python 2 reached end of life on 2026-04-01 and Python 3.6
+    ## (PythonVersion '3' on Glue 1.0) on 2026-06-01 (Glue version support policy).
+    PYTHONSHELL_EOL_GLUE_MAX = (1, 0)
+    PYTHONSHELL_EOL_PYTHON = ('2', '3.6')
+
+    def _checkPythonShellEol(self):
+        glueVersion = self.job.get('GlueVersion', '0.9')
+        pythonVersion = str((self.job.get('Command') or {}).get('PythonVersion') or '')
+        version = self._glueVersionNumber()
+        if pythonVersion in self.PYTHONSHELL_EOL_PYTHON or (version is not None and version <= self.PYTHONSHELL_EOL_GLUE_MAX):
+            self.results['GlueVersionCurrent'] = [-1, f'End-of-life Python shell: Glue {glueVersion}, Python {pythonVersion or "default"} (end of life 2026-04-01 for Python 2, 2026-06-01 for Python 3.6; set GlueVersion 6.0 and PythonVersion 3)']
+
     def _checkGlueVersionCurrent(self):
         """
         Check if the ETL job is using a current Glue version.
         
         Compares GlueVersion as a number against CURRENT_MIN and EOL_MAX, so a
         new release does not need a code change. Python shell and Ray jobs are
-        skipped: GlueVersion does not change a Python shell job, and Ray runs
-        only on Glue 4.0.
+        skipped, except that a Python shell job on Glue 1.0 or earlier, or on
+        Python 2 / 3.6, is flagged as end of life. Otherwise GlueVersion does
+        not change a Python shell job, and Ray runs only on Glue 4.0.
         
         Reporter JSON key: GlueVersionCurrent
         """
         try:
+            if self._commandName() == 'pythonshell':
+                self._checkPythonShellEol()
+                return
             if self._commandName() in self.NON_SPARK_COMMANDS:
                 return
 

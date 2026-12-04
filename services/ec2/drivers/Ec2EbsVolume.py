@@ -290,6 +290,10 @@ class Ec2EbsVolume(Evaluator):
     def _checkEBSAdaptiveVolume(self):
         volumeType = self.ebsVolumeData.get('VolumeType')
         size = self.ebsVolumeData.get('Size') or 0
+        # Multi-AZ volumes are offered for gp3 and io2 only, and io2a
+        # Multi-Attach is not documented: moving these could drop a feature.
+        if self.ebsVolumeData.get('MultiAvailabilityZoneConfiguration') or self.ebsVolumeData.get('MultiAttachEnabled'):
+            return
         if volumeType in ('gp3a', 'io2a'):
             self.results['EBSAdaptiveVolume'] = [1, volumeType]
         elif volumeType == 'io2':
@@ -310,6 +314,11 @@ class Ec2EbsVolume(Evaluator):
         if trim == 'enabled':
             self.results['EBSTrimDisabled'] = [1, 'enabled']
             return
+        # TRIM works only on Nitro instances; a Xen instance (t2, m4...) cannot use it.
+        for attachment in self.ebsVolumeData.get('Attachments') or []:
+            instance = self.instancesById.get(attachment.get('InstanceId')) or {}
+            if instance.get('Hypervisor') == 'xen':
+                return
         snapshots = volumeSnapshots(self, self.ec2Client, self.ebsVolumeData['VolumeId']).get('Snapshots') or []
         if snapshots:
             self.results['EBSTrimDisabled'] = [-1, f'TrimOnAttach {trim}, {len(snapshots)} snapshot(s)']
