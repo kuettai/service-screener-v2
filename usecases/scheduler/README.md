@@ -10,7 +10,7 @@ From left to right
 3. EventBridge - Scheduler: This is the main component for performing the scheduled event. Based on the Scheduler setting, EventBridge triggers AWS Batch to run Screener
 4. AWS Batch: It consists of job definition, job queue and jobs that will create use ECS Fargate to run Screener, and will be shut down after each complete run. For container compute allocation, it will first utilise Spot instances. If not available, then it will fall back on On Demand instances.
 5. ECS Fargate: This will be created by AWS Batch to run Screener commands and upload the results to S3.
-6. S3 bucket: Stores the output.zip summary and excel findings for each account
+6. S3 bucket: Stores the output.zip summary and excel findings for each account. Its server access logs go to a second, private bucket (AccessLogBucket) and expire after 90 days; this adds only S3 storage cost for a few small log files per run.
 7. EventBridge - Email: Based on S3 event of uploaded *.zip, it will trigger Lambda to process the findings.
 8. Lambda - resultProcessor: Identifies high findings and compare with the previous run to identify changes, new findings or what has been resolved.
 9. SNS: Sends the summary of findings to the email recipients. 

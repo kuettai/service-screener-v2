@@ -161,3 +161,34 @@ def test_synth_bucket_denies_plain_http(monkeypatch):
     pols = [r for r in tpl['Resources'].values() if r['Type'] == 'AWS::S3::BucketPolicy']
     sts = [s for p in pols for s in p['Properties']['PolicyDocument']['Statement']]
     assert any(s['Effect'] == 'Deny' and s.get('Condition', {}).get('Bool', {}).get('aws:SecureTransport') == 'false' for s in sts)
+
+
+def _bucket_policy_statements(tpl, bucket_id):
+    return [s for r in tpl['Resources'].values() if r['Type'] == 'AWS::S3::BucketPolicy'
+            and r['Properties']['Bucket'] == {'Ref': bucket_id}
+            for s in r['Properties']['PolicyDocument']['Statement']]
+
+
+def test_synth_results_bucket_has_access_logging(monkeypatch):
+    tpl = _template(monkeypatch)
+    buckets = {k: r for k, r in tpl['Resources'].items() if r['Type'] == 'AWS::S3::Bucket'}
+    log_ids = [k for k in buckets if k.startswith('AccessLogBucket')]
+    assert len(log_ids) == 1, list(buckets)
+    log_id = log_ids[0]
+    results = [r for k, r in buckets.items() if k != log_id]
+    assert len(results) == 1
+    cfg = results[0]['Properties']['LoggingConfiguration']
+    assert cfg['DestinationBucketName'] == {'Ref': log_id}
+    assert cfg['LogFilePrefix'] == 'access-logs/'
+
+    log = buckets[log_id]['Properties']
+    assert 'LoggingConfiguration' not in log
+    assert log['PublicAccessBlockConfiguration'] == {
+        'BlockPublicAcls': True, 'BlockPublicPolicy': True,
+        'IgnorePublicAcls': True, 'RestrictPublicBuckets': True}
+    assert log['VersioningConfiguration'] == {'Status': 'Enabled'}
+    assert log['BucketEncryption']['ServerSideEncryptionConfiguration'][0]['ServerSideEncryptionByDefault']['SSEAlgorithm'] == 'AES256'
+    assert any(r.get('ExpirationInDays') == 90 for r in log['LifecycleConfiguration']['Rules'])
+    assert buckets[log_id]['DeletionPolicy'] == 'Retain'
+    sts = _bucket_policy_statements(tpl, log_id)
+    assert any(s['Effect'] == 'Deny' and s.get('Condition', {}).get('Bool', {}).get('aws:SecureTransport') == 'false' for s in sts)

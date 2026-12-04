@@ -87,6 +87,20 @@ class ServiceScreenerAutomationStack(Stack):
                     ]
         
         )
+        # Server access logs for the results bucket. This bucket does not log
+        # itself. Log objects expire after 90 days to bound storage cost.
+        access_log_bucket = s3.Bucket(self, "AccessLogBucket",
+            block_public_access=s3.BlockPublicAccess.BLOCK_ALL,
+            encryption=s3.BucketEncryption.S3_MANAGED,
+            enforce_ssl=True,
+            object_ownership=s3.ObjectOwnership.BUCKET_OWNER_PREFERRED,
+            versioned=True,
+            removal_policy=RemovalPolicy.RETAIN,
+            lifecycle_rules=[s3.LifecycleRule(
+                expiration=Duration.days(90),
+                noncurrent_version_expiration=Duration.days(90)
+            )]
+        )
         #add check for existing bucket
         #S3 Bucket
         bucket = s3.Bucket(self, bucket_name,
@@ -95,7 +109,9 @@ class ServiceScreenerAutomationStack(Stack):
             enforce_ssl=True,
             versioned=True,
             removal_policy=RemovalPolicy.RETAIN,
-            event_bridge_enabled=True
+            event_bridge_enabled=True,
+            server_access_logs_bucket=access_log_bucket,
+            server_access_logs_prefix="access-logs/"
         )
         #Create Batch
         batch_compute_env = batch.FargateComputeEnvironment(self, "ScreenerEnv",
