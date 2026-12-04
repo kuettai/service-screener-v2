@@ -226,7 +226,8 @@
                 "lambda.lambdaQuotasNotMonitored",
                 "dynamodb.serviceLimitMaxGSIPerTable",
                 "dynamodb.serviceLimitMaxTablePerRegion",
-                "wafv2.wafv2HighCapacityUsage"
+                "wafv2.wafv2HighCapacityUsage",
+                "kinesis.kinesisShardUtilizationHigh"
             ],
             "FND04-BP06 Establish centralized backup standards and mechanisms": [
                 "backup.backupCriticalResourcesUnprotected",
@@ -288,8 +289,7 @@
                 "eks.eksClusterLoggingIncomplete",
                 "iam.EnableConfigService",
                 "iam.PartialEnableConfigService",
-                "route53.route53ResolverQueryLoggingNotEnabled",
-                "eks.eksVpcFlowLogsDisabled"
+                "route53.route53ResolverQueryLoggingNotEnabled"
             ],
             "FND05-BP04 Configure standardized locations for logs, traces, and metrics": [
                 "cloudtrail.EnableTrailS3BucketLifecycle",
@@ -1504,7 +1504,8 @@
                 "rds.Backup",
                 "rds.BackupTooLow",
                 "redshift.AutomaticSnapshots",
-                "s3.BucketVersioning"
+                "s3.BucketVersioning",
+                "sns.snsFifoNoArchivePolicy"
             ],
             "REL09-BP02 Secure and encrypt backups": [
                 "backup.backupRecoveryPointNoCMK",
