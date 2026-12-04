@@ -189,7 +189,8 @@
                 "redshift.VpcDeployment",
                 "glue.PublicAccessibility",
                 "opensearch.DomainWithinVPC",
-                "redshift.EnhancedVpcRouting"
+                "redshift.EnhancedVpcRouting",
+                "eks.eksWorkersInPublicSubnets"
             ],
             "NS.3": [
                 "sagemaker.NotebookVpcSettings",
@@ -210,7 +211,8 @@
                 "appsync.appsyncIntrospectionEnabled"
             ],
             "NS.5": [
-                "ec2.VPCFlowLogEnabled"
+                "ec2.VPCFlowLogEnabled",
+                "eks.eksVpcFlowLogsDisabled"
             ],
             "NS.6": [
                 "iam.enableGuardDuty",
@@ -293,7 +295,13 @@
                 "ec2.EC2DetailedMonitor",
                 "rds.EnhancedMonitor",
                 "cloudwatch.missingXRayIntegration",
-                "cloudwatch.missingApplicationSignals"
+                "cloudwatch.missingApplicationSignals",
+                "lambda.lambdaTracingDisabled",
+                "appsync.appsyncXrayTracingDisabled",
+                "lambda.lambdaEnhancedMonitoringDisabled",
+                "kinesis.kinesisEnhancedMonitoringDisabled",
+                "kinesis.kinesisEnhancedMonitoringPartial",
+                "rds.PerformanceInsightsEnabled"
             ],
             "ML.6": []
         },
@@ -334,7 +342,11 @@
                 "ec2.VPCMultiAZ",
                 "elasticache.MultiAZEnabled",
                 "eks.eksNodeGroupSingleAZ",
-                "sagemaker.ProductionVariantInstanceCount"
+                "sagemaker.ProductionVariantInstanceCount",
+                "ec2.EBSMultiAZCandidate",
+                "efs.IsSingleAZ",
+                "opensearch.AvailabilityZones",
+                "rds.Subnets3Az"
             ],
             "BC.2": [
                 "rds.Backup",
@@ -358,7 +370,10 @@
                 "rds.DeleteProtection",
                 "emr.emrTerminationProtectionDisabled",
                 "cloudformation.cfnTerminationProtectionDisabled",
-                "cloudformation.cfnRollbackFailed"
+                "cloudformation.cfnRollbackFailed",
+                "cognito.cognitoDeletionProtectionDisabled",
+                "rds.DeleteProtectionCluster",
+                "ec2.EC2NoTerminationProtection"
             ],
             "BC.4": [
                 "dynamodb.autoScalingStatus",
@@ -367,7 +382,10 @@
                 "eks.eksNoKarpenter",
                 "ec2.ASGTargetTrackingPolicy",
                 "ec2.ASGScalingCooldowns",
-                "sagemaker.EndpointAutoScalingConfigured"
+                "sagemaker.EndpointAutoScalingConfigured",
+                "emr.emrAutoScalingDisabled",
+                "kinesis.kinesisProvisionedModeNoAutoScaling",
+                "rds.EnableStorageAutoscaling"
             ],
             "BC.5": [],
             "BC.6": []
@@ -399,7 +417,10 @@
             "GRC.6": [
                 "redshift.AutomaticUpgrades",
                 "dynamodb.globalTableVersion",
-                "eks.eksAutoModeNotEnabled"
+                "eks.eksAutoModeNotEnabled",
+                "athena.athenaEngineVersionOutdated",
+                "glue.GlueVersionCurrent",
+                "opensearch.EngineVersion"
             ],
             "GRC.7": [
                 "rds.RDSRecommendationsActive",
