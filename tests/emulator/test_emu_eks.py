@@ -31,8 +31,9 @@ def cluster(emu, uid):
     subnets = [ec2.create_subnet(VpcId=vpc, CidrBlock=f'10.42.{i}.0/24', AvailabilityZone='us-east-1' + 'ab'[i])['Subnet']['SubnetId']
                for i in range(2)]
     name = f'ss-eks-{uid}'
-    eks.create_cluster(name=name, version='1.31', roleArn=roleArn, resourcesVpcConfig={'subnetIds': subnets})
-    ctx = {'name': name, 'roleArn': roleArn, 'subnets': subnets}
+    # 1.31 left extended support; AWS Emulator 1.0.1016 refuses it (InvalidParameterException).
+    eks.create_cluster(name=name, version='1.33', roleArn=roleArn, resourcesVpcConfig={'subnetIds': subnets})
+    ctx = {'name': name, 'roleArn': roleArn, 'subnets': subnets, 'vpc': vpc}
     try:
         for _ in range(60):
             if eks.describe_cluster(name=name)['cluster'].get('status') == 'ACTIVE':
@@ -135,6 +136,65 @@ def test_eks_nodegroup_ami_missing_ssm_param_is_not_pass(emu, cluster):
     eks = emu.client('eks')
     eks.create_nodegroup(clusterName=cluster['name'], nodegroupName='ng1', subnets=cluster['subnets'],
                          nodeRole=cluster['roleArn'], amiType='AL2023_x86_64_STANDARD',
-                         releaseVersion='1.31.0-20240901', version='1.31')
+                         releaseVersion='1.33.0-20240901', version='1.33')
     st = runCheck(emu, 'eks', 'eksNodeGroupAmiOutdated', cluster['name']).statuses()
     assert st and all(s == 0 for s in st.values()), st
+
+
+def test_eks_vpc_flow_logs_fixed_by_flow_log(emu, cluster, uid):
+    """eksVpcFlowLogsDisabled: the fixture VPC has no flow log (FAIL); adding a
+    VPC flow log with TrafficType ALL is the fix (PASS)."""
+    ec2, s3 = emu.client('ec2'), emu.client('s3')
+    bucket = f'ss-eks-fl-{uid}'.lower()
+    flowLogIds = []
+
+    def fix():
+        s3.create_bucket(Bucket=bucket)
+        flowLogIds.extend(ec2.create_flow_logs(
+            ResourceIds=[cluster['vpc']], ResourceType='VPC', TrafficType='ALL',
+            LogDestinationType='s3', LogDestination=f'arn:aws:s3:::{bucket}')['FlowLogIds'])
+
+    try:
+        assertFlagFixCycle(emu, 'eks', 'eksVpcFlowLogsDisabled', cluster['name'], lambda: None, fix)
+    finally:
+        if flowLogIds:
+            ec2.delete_flow_logs(FlowLogIds=flowLogIds)
+        try:
+            s3.delete_bucket(Bucket=bucket)
+        except Exception:
+            pass
+
+
+def test_eks_workers_public_subnet_fixed_by_removing_igw_route(emu, cluster):
+    """eksWorkersInPublicSubnets: a node group in subnets whose route table sends
+    0.0.0.0/0 to an internet gateway FAILS; removing the route is the fix (PASS)."""
+    eks, ec2 = emu.client('eks'), emu.client('ec2')
+    vpc = cluster['vpc']
+    igw = ec2.create_internet_gateway()['InternetGateway']['InternetGatewayId']
+    ec2.attach_internet_gateway(InternetGatewayId=igw, VpcId=vpc)
+    rt = ec2.create_route_table(VpcId=vpc)['RouteTable']['RouteTableId']
+    assocs = [ec2.associate_route_table(RouteTableId=rt, SubnetId=s)['AssociationId'] for s in cluster['subnets']]
+    eks.create_nodegroup(clusterName=cluster['name'], nodegroupName='ng-pub', subnets=cluster['subnets'],
+                         nodeRole=cluster['roleArn'])
+
+    def misconfigure():
+        ec2.create_route(RouteTableId=rt, DestinationCidrBlock='0.0.0.0/0', GatewayId=igw)
+
+    def fix():
+        ec2.delete_route(RouteTableId=rt, DestinationCidrBlock='0.0.0.0/0')
+
+    try:
+        assertFlagFixCycle(emu, 'eks', 'eksWorkersInPublicSubnets', cluster['name'], misconfigure, fix)
+    finally:
+        for a in assocs:
+            try:
+                ec2.disassociate_route_table(AssociationId=a)
+            except Exception:
+                pass
+        for call in (lambda: ec2.delete_route_table(RouteTableId=rt),
+                     lambda: ec2.detach_internet_gateway(InternetGatewayId=igw, VpcId=vpc),
+                     lambda: ec2.delete_internet_gateway(InternetGatewayId=igw)):
+            try:
+                call()
+            except Exception:
+                pass

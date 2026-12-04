@@ -49,7 +49,21 @@ The IAM user/role running these scripts needs the following permissions:
         "iam:PassRole",
         "ec2:DescribeSubnets",
         "ec2:DescribeVpcs",
-        "ec2:DescribeSecurityGroups"
+        "ec2:DescribeSecurityGroups",
+        "ec2:DescribeAvailabilityZones",
+        "ec2:CreateVpc",
+        "ec2:DeleteVpc",
+        "ec2:CreateSubnet",
+        "ec2:DeleteSubnet",
+        "ec2:CreateTags",
+        "ec2:CreateFlowLogs",
+        "ec2:DeleteFlowLogs",
+        "s3:CreateBucket",
+        "s3:DeleteBucket",
+        "s3:ListBucket",
+        "s3:DeleteObject",
+        "s3:PutBucketPolicy",
+        "s3:GetBucketPolicy"
       ],
       "Resource": "*"
     }
@@ -176,6 +190,12 @@ Check the Service Screener output to confirm all 6 checks are triggered:
 - Creates cluster without Karpenter add-on
 - Uses standard managed node groups
 - Triggers check that validates Karpenter installation
+
+### Test 7: eksVpcFlowLogsDisabled and eksWorkersInPublicSubnets
+`create_test_resources.sh` creates two clusters:
+- `eks-sim-TIMESTAMP` in the default VPC (internet gateway route, MapPublicIpOnLaunch=true, no flow log): FAILS both checks
+- `eks-sim-priv-TIMESTAMP` in a new private VPC (no internet gateway, VPC flow log to S3, private endpoint, no node group): PASSES both checks
+- The cleanup script also deletes the flow log, subnets, VPC and flow log bucket
 
 ## Cost Considerations
 
