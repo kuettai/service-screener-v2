@@ -194,10 +194,24 @@ def test_public_fail_map_public_ip_only():
     assert r[0] == -1 and 'MapPublicIpOnLaunch=true' in r[1], r
 
 
-def test_public_fail_cluster_subnet_only():
+def test_public_cluster_subnet_only_is_review():
     rts = [_rt('rtb-main', main=True), _rt('rtb-pub', ['subnet-c1'], igw=True)]
     r = _runPublic(rts, PRIVATE_SUBNETS, [_ng('ng1', ['subnet-n1'])])
-    assert r[0] == -1 and 'subnet-c1 [cluster]' in r[1], r
+    assert r[0] == 0 and r[1].startswith('Review:'), r
+    assert 'subnet-c1 [cluster]' in r[1] and 'load balancers' in r[1]
+
+
+def test_public_cluster_subnet_no_nodegroups_is_review():
+    rts = [_rt('rtb-main', main=True, igw=True)]
+    r = _runPublic(rts, PRIVATE_SUBNETS, [])
+    assert r[0] == 0 and r[1].startswith('Review:'), r
+
+
+def test_public_nodegroup_fail_also_lists_public_cluster_subnet():
+    rts = [_rt('rtb-main', main=True), _rt('rtb-pub', ['subnet-c1', 'subnet-n1'], igw=True)]
+    r = _runPublic(rts, PRIVATE_SUBNETS, [_ng('ng1', ['subnet-n1'])])
+    assert r[0] == -1 and 'subnet-n1 [nodegroup ng1]' in r[1], r
+    assert 'Public cluster subnet(s): subnet-c1 [cluster]' in r[1]
 
 
 def test_public_shared_subnet_marks_both_users():
@@ -221,10 +235,11 @@ def test_public_nodegroup_list_denied_private_cluster_is_unable():
     assert r[0] == 0 and 'list_nodegroups (AccessDeniedException)' in r[1], r
 
 
-def test_public_nodegroup_describe_denied_public_cluster_still_fails():
+def test_public_nodegroup_describe_denied_public_cluster_is_unable():
+    # Node group subnets unknown: a public cluster subnet alone cannot FAIL.
     rts = [_rt('rtb-main', main=True, igw=True)]
     r = _runPublic(rts, PRIVATE_SUBNETS, [_ng('ng1', ['subnet-n1'])], ngDescribeError='AccessDeniedException')
-    assert r[0] == -1 and 'subnet-c1 [cluster]' in r[1], r
+    assert r[0] == 0 and 'nodegroup ng1 (AccessDeniedException)' in r[1], r
 
 
 def test_public_route_table_not_visible_is_unable():

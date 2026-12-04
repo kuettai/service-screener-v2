@@ -12,8 +12,9 @@
 #   eksNoSpotInstances, eksNoAutoscaling, eksNoManagedStorageDrivers,
 #   eksAutoModeNotEnabled, eksWorkersInPublicSubnets, eksVpcFlowLogsDisabled
 #
-# A second, hardened cluster (private VPC, VPC flow log, private endpoint)
-# PASSES eksWorkersInPublicSubnets and eksVpcFlowLogsDisabled.
+# On the AWS Emulator only, a second, hardened cluster (private VPC, VPC flow
+# log, private node group) PASSES eksWorkersInPublicSubnets and
+# eksVpcFlowLogsDisabled. Real AWS creates one cluster, as before.
 #
 # Usage:
 #   ./create_test_resources.sh [OPTIONS]
@@ -55,7 +56,7 @@ log_resource() { echo "$1" >> "$OUTPUT_FILE"; }
 
 echo -e "${GREEN}=== EKS Test Resource Creation ===${NC}"
 echo "Region: $REGION | Timestamp: $TIMESTAMP"
-echo -e "${YELLOW}WARNING: 2 EKS control planes cost \$0.10/hour each + node costs. Clean up promptly!${NC}"
+echo -e "${YELLOW}WARNING: EKS control plane costs \$0.10/hour + node costs. Clean up promptly!${NC}"
 echo ""
 
 ################################################################################
@@ -200,20 +201,32 @@ aws eks wait nodegroup-active \
     --region "$REGION"
 echo -e "${GREEN}✓ Node group is ACTIVE${NC}"
 
-# The cluster above sits in the default VPC: its subnets route 0.0.0.0/0 to an
-# internet gateway and have MapPublicIpOnLaunch=true, and the default VPC has no
-# flow log from this script. It FAILS eksWorkersInPublicSubnets and
-# eksVpcFlowLogsDisabled.
+# The cluster above sits in the default VPC: its node group subnet routes
+# 0.0.0.0/0 to an internet gateway and has MapPublicIpOnLaunch=true, and the
+# default VPC has no flow log from this script. It FAILS
+# eksWorkersInPublicSubnets and eksVpcFlowLogsDisabled at no extra cost.
 
 ################################################################################
-# Step 4: Hardened cluster in a private VPC with a flow log
-# PASSES: eksWorkersInPublicSubnets (no internet gateway route, no public IP
-#         on launch), eksVpcFlowLogsDisabled (flow log, TrafficType ALL)
-# No node group: nodes in a VPC with no NAT gateway or VPC endpoints cannot
-# join the cluster on real AWS, and the check also evaluates the cluster subnets.
+# Step 4 (AWS Emulator only): hardened cluster in a private VPC with a flow log
+# PASSES: eksWorkersInPublicSubnets (node group and cluster subnets have no
+#         internet gateway route and no public IP on launch),
+#         eksVpcFlowLogsDisabled (flow log, TrafficType ALL)
+# Each check gives one result per cluster, so a PASS next to the FAIL above
+# needs a second cluster. On real AWS that is a second control plane
+# ($0.10/hour) and nodes that cannot join a VPC with no NAT or endpoints, so
+# this step runs only when AWS_ENDPOINT_URL points at a loopback emulator.
 ################################################################################
 
-echo -e "\n${GREEN}=== Step 4: Creating hardened cluster (private VPC + flow log) ===${NC}"
+PRIV_CLUSTER_NAME="(skipped: real AWS)"
+PRIV_VPC_ID="-"
+FLOW_LOG_ID="-"
+case "${AWS_ENDPOINT_URL:-}" in
+    https://127.0.0.1:*|http://127.0.0.1:*|https://localhost:*|http://localhost:*) IS_EMULATOR=true ;;
+    *) IS_EMULATOR=false ;;
+esac
+
+if [ "$IS_EMULATOR" = true ]; then
+echo -e "\n${GREEN}=== Step 4 (emulator only): Creating hardened cluster (private VPC + flow log) ===${NC}"
 
 PRIV_CLUSTER_NAME="${PREFIX}-priv-${TIMESTAMP}"
 FL_BUCKET="${PREFIX}-fl-$(date +%s)-${RANDOM}"
@@ -258,6 +271,23 @@ log_resource "EKS_CLUSTER:$PRIV_CLUSTER_NAME"
 echo -e "${YELLOW}Waiting for hardened cluster to become ACTIVE...${NC}"
 aws eks wait cluster-active --name "$PRIV_CLUSTER_NAME" --region "$REGION"
 echo -e "${GREEN}✓ Hardened cluster is ACTIVE: $PRIV_CLUSTER_NAME${NC}"
+
+PRIV_NG_NAME="${PREFIX}-priv-ng-${TIMESTAMP}"
+aws eks create-nodegroup \
+    --cluster-name "$PRIV_CLUSTER_NAME" \
+    --nodegroup-name "$PRIV_NG_NAME" \
+    --subnets "$PRIV_SUBNET_1" "$PRIV_SUBNET_2" \
+    --node-role "$NG_ROLE_ARN" \
+    --scaling-config minSize=1,maxSize=2,desiredSize=1 \
+    --instance-types t3.medium \
+    --tags Purpose=EksSimulation \
+    --region "$REGION" > /dev/null
+log_resource "EKS_NODEGROUP:$PRIV_CLUSTER_NAME:$PRIV_NG_NAME"
+aws eks wait nodegroup-active --cluster-name "$PRIV_CLUSTER_NAME" --nodegroup-name "$PRIV_NG_NAME" --region "$REGION"
+echo -e "${GREEN}✓ Private node group is ACTIVE: $PRIV_NG_NAME${NC}"
+else
+    echo -e "\n${YELLOW}Step 4 skipped on real AWS (no second control plane). eksWorkersInPublicSubnets and eksVpcFlowLogsDisabled FAIL on $CLUSTER_NAME; for a PASS, add a VPC flow log and move the node group to private subnets.${NC}"
+fi
 
 ################################################################################
 # Summary

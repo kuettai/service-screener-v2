@@ -81,7 +81,8 @@ Enhanced EKS service with 14 new checks across Security, Reliability, and Cost O
     - API: `ec2:DescribeFlowLogs` (filtered by resource-id, read once per VPC per scan)
 
 17. **eksWorkersInPublicSubnets** (Security - Medium)
-    - FAIL when a managed node group subnet or a cluster subnet routes 0.0.0.0/0 or ::/0 to an internet gateway, or has MapPublicIpOnLaunch=true
+    - FAIL when a managed node group subnet routes 0.0.0.0/0 or ::/0 to an internet gateway, or has MapPublicIpOnLaunch=true
+    - Public cluster subnets with private node groups give 0 (review): internet-facing load balancers may need them
     - Uses the shared subnet routing from `services/ec2/drivers/Ec2NetworkInterface.getSubnetRouting` (read once per region per scan)
     - Fargate profiles and self-managed nodes are not evaluated; a subnet whose route table is not visible (shared VPC) gives "Unable to evaluate"
     - APIs: `eks:ListNodegroups`, `eks:DescribeNodegroup`, `ec2:DescribeRouteTables`, `ec2:DescribeSubnets`

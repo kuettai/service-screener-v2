@@ -364,7 +364,7 @@
 	},
 	"eksWorkersInPublicSubnets": {
 		"category": "S",
-		"^description": "EKS nodes or cluster in public subnets: {$COUNT} of your clusters have managed node group subnets or cluster subnets that are public (the route table sends 0.0.0.0/0 or ::/0 to an internet gateway, or MapPublicIpOnLaunch is true). Worker nodes there can get public IP addresses and are one security group change away from internet exposure. Run node groups in private subnets and reach the internet through NAT gateways or VPC endpoints; keep only internet-facing load balancers in public subnets.",
+		"^description": "EKS worker nodes in public subnets: {$COUNT} of your clusters have managed node groups in public subnets (the route table sends 0.0.0.0/0 or ::/0 to an internet gateway, or MapPublicIpOnLaunch is true). Public cluster subnets alone are shown for review only, because internet-facing load balancers may need them. Worker nodes there can get public IP addresses and are one security group change away from internet exposure. Run node groups in private subnets and reach the internet through NAT gateways or VPC endpoints; keep only internet-facing load balancers in public subnets.",
 		"shortDesc": "Run worker nodes in private subnets",
 		"criticality": "M",
 		"downtime": 1,

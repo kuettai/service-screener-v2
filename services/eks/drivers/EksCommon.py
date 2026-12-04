@@ -876,9 +876,10 @@ class EksCommon(Evaluator):
 
     def _checkWorkersInPublicSubnets(self):
         """
-        Managed node group subnets and the cluster subnets should be private.
-        A subnet is public when its effective route table sends 0.0.0.0/0 or ::/0
-        to an internet gateway, or it has MapPublicIpOnLaunch=true. Uses the
+        Managed node group subnets should be private. A subnet is public when its
+        effective route table sends 0.0.0.0/0 or ::/0 to an internet gateway, or it
+        has MapPublicIpOnLaunch=true. FAIL when a node group uses a public subnet;
+        0 (review) when only cluster subnets are public. Uses the
         shared per-region subnet routing from the EC2 driver (describe_route_tables
         and describe_subnets, read once per scan). Fargate profiles and
         self-managed nodes are not evaluated.
@@ -916,7 +917,10 @@ class EksCommon(Evaluator):
             self.results[key] = [0, 'Unable to evaluate (' + routing['error'] + ')']
             return
 
-        public, unknown = [], []
+        ## Node group subnets in public subnets FAIL. Public cluster-only subnets are
+        ## often deliberate (EKS places internet-facing load balancers there), so
+        ## they are reported for review (0), not failed.
+        publicNodes, publicCluster, unknown = [], [], []
         for sid in sorted(users):
             who = ', '.join(sorted(users[sid]))
             entry = routing['subnets'].get(sid)
@@ -926,18 +930,29 @@ class EksCommon(Evaluator):
             if (routing.get('mapPublicIp') or {}).get(sid):
                 reasons.append('MapPublicIpOnLaunch=true')
             if reasons:
-                public.append(sid + ' [' + who + '] (' + '; '.join(reasons) + ')')
+                item = sid + ' [' + who + '] (' + '; '.join(reasons) + ')'
+                if users[sid] == {'cluster'}:
+                    publicCluster.append(item)
+                else:
+                    publicNodes.append(item)
             elif entry is None:
                 unknown.append(sid)
 
-        if public:
-            self.results[key] = [-1, 'Public subnet: ' + '; '.join(public)]
+        if publicNodes:
+            msg = 'Node group in public subnet: ' + '; '.join(publicNodes)
+            if publicCluster:
+                msg += '. Public cluster subnet(s): ' + '; '.join(publicCluster)
+            self.results[key] = [-1, msg]
         elif unknown or unable:
             parts = []
             if unknown:
                 parts.append('route table not visible for ' + ', '.join(unknown) + '; shared VPC?')
             parts += unable
             self.results[key] = [0, 'Unable to evaluate (' + '; '.join(parts) + ')']
+        elif publicCluster:
+            self.results[key] = [0, 'Review: node groups are in private subnets, but cluster subnet(s) are public: '
+                                 + '; '.join(publicCluster) + '. Internet-facing load balancers may need public '
+                                 + 'subnets; worker nodes should not use them']
         else:
             self.results[key] = [1, 'Private subnet(s): ' + ', '.join(sorted(users))]
         return
