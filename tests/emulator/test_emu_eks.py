@@ -6,9 +6,11 @@ FAIL when neither IRSA nor EKS Pod Identity is configured and PASS once either
 is added.
 
 eksNodeGroupAmiOutdated: the emulator refuses writes to the reserved
-/aws/service/* SSM namespace and does not publish the public EKS AMI
-parameters, so the flag/fix cycle is covered by tests/test_stub_eks.py. Here we
-only verify end to end that a missing parameter yields 0 (not a false PASS).
+/aws/service/* SSM namespace, but AWS Emulator 1.0.1016 publishes the public
+EKS AMI parameters for some versions (AL2023 release_version for 1.32-1.34,
+not 1.35-1.37). On 1.33 the full flag/fix cycle runs; on 1.35 we verify that a
+missing parameter yields 0 (not a false PASS). Edge cases stay in
+tests/test_stub_eks.py.
 """
 import json
 import time
@@ -23,7 +25,9 @@ TRUST_EKS = {'Version': '2012-10-17', 'Statement': [
 
 
 @pytest.fixture
-def cluster(emu, uid):
+def cluster(emu, uid, request):
+    """Kubernetes version: '1.33' by default, or the value of an indirect parametrize."""
+    version = getattr(request, 'param', '1.33')
     eks, ec2, iam = emu.client('eks'), emu.client('ec2'), emu.client('iam')
     roleName = f'ss-eks-{uid}'
     roleArn = iam.create_role(RoleName=roleName, AssumeRolePolicyDocument=json.dumps(TRUST_EKS))['Role']['Arn']
@@ -32,8 +36,8 @@ def cluster(emu, uid):
                for i in range(2)]
     name = f'ss-eks-{uid}'
     # 1.31 left extended support; AWS Emulator 1.0.1016 refuses it (InvalidParameterException).
-    eks.create_cluster(name=name, version='1.33', roleArn=roleArn, resourcesVpcConfig={'subnetIds': subnets})
-    ctx = {'name': name, 'roleArn': roleArn, 'subnets': subnets, 'vpc': vpc}
+    eks.create_cluster(name=name, version=version, roleArn=roleArn, resourcesVpcConfig={'subnetIds': subnets})
+    ctx = {'name': name, 'roleArn': roleArn, 'subnets': subnets, 'vpc': vpc, 'version': version}
     try:
         for _ in range(60):
             if eks.describe_cluster(name=name)['cluster'].get('status') == 'ACTIVE':
@@ -132,13 +136,57 @@ def test_eks_workload_identity_agent_addon_alone_is_not_pass(emu, cluster):
     assert st and all(s == 1 for s in st.values()), st
 
 
+def _al2023Release(emu, version):
+    """The emulator's public AL2023 release_version parameter, or None when absent."""
+    path = f'/aws/service/eks/optimized-ami/{version}/amazon-linux-2023/x86_64/standard/recommended/release_version'
+    try:
+        return emu.client('ssm').get_parameter(Name=path)['Parameter']['Value']
+    except emu.client('ssm').exceptions.ParameterNotFound:
+        return None
+
+
+def _waitNodegroup(eks, cluster, ng, release=None):
+    for _ in range(60):
+        n = eks.describe_nodegroup(clusterName=cluster, nodegroupName=ng)['nodegroup']
+        if n.get('status') == 'ACTIVE' and (release is None or n.get('releaseVersion') == release):
+            return n
+        time.sleep(0.5)
+    return n
+
+
+@pytest.mark.parametrize('cluster', ['1.35'], indirect=True)
 def test_eks_nodegroup_ami_missing_ssm_param_is_not_pass(emu, cluster):
+    # AWS Emulator 1.0.1016 publishes the AL2023 parameter for 1.32-1.34 only.
+    if _al2023Release(emu, cluster['version']) is not None:
+        pytest.skip(f"emulator now publishes the AMI parameter for {cluster['version']}; premise gone")
     eks = emu.client('eks')
     eks.create_nodegroup(clusterName=cluster['name'], nodegroupName='ng1', subnets=cluster['subnets'],
                          nodeRole=cluster['roleArn'], amiType='AL2023_x86_64_STANDARD',
-                         releaseVersion='1.33.0-20240901', version='1.33')
+                         releaseVersion=cluster['version'] + '.0-20240901', version=cluster['version'])
     st = runCheck(emu, 'eks', 'eksNodeGroupAmiOutdated', cluster['name']).statuses()
     assert st and all(s == 0 for s in st.values()), st
+
+
+def test_eks_nodegroup_ami_outdated_fixed_by_update(emu, cluster):
+    """The emulator serves the public AL2023 release_version parameter for 1.33,
+    so the real flag-fix cycle runs here: an old release FAILS, updating the
+    node group to the published release PASSES."""
+    latest = _al2023Release(emu, cluster['version'])
+    if latest is None:
+        pytest.skip(f"emulator does not publish the AMI parameter for {cluster['version']}")
+    eks, name = emu.client('eks'), cluster['name']
+
+    def misconfigure():
+        eks.create_nodegroup(clusterName=name, nodegroupName='ng1', subnets=cluster['subnets'],
+                             nodeRole=cluster['roleArn'], amiType='AL2023_x86_64_STANDARD',
+                             releaseVersion=cluster['version'] + '.0-20240901', version=cluster['version'])
+        _waitNodegroup(eks, name, 'ng1')
+
+    def fix():
+        eks.update_nodegroup_version(clusterName=name, nodegroupName='ng1', releaseVersion=latest)
+        _waitNodegroup(eks, name, 'ng1', latest)
+
+    assertFlagFixCycle(emu, 'eks', 'eksNodeGroupAmiOutdated', name, misconfigure, fix)
 
 
 def test_eks_vpc_flow_logs_fixed_by_flow_log(emu, cluster, uid):
