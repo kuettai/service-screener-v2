@@ -13,7 +13,7 @@ Version numbers follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html
 - New checks for EKS, EBS, Glue and Bedrock, and rule updates for AWS re:Invent 2026 launches.
 - Public-access checks for SQS, S3, SNS, Secrets Manager, ECR, EventBridge, EFS and API Gateway now read the policy the same way, with fewer false results.
 - Reports escape AWS names and tags, and open outside links safely.
-- The scheduler use case uses fewer IAM permissions and a pinned scan image.
+- The scheduler use case uses fewer IAM permissions and builds its scan image from this repo's source.
 
 ### Upgrade notes and behaviour changes
 
@@ -32,6 +32,7 @@ Read these before you upgrade.
   - The scan image is pinned by digest, not `:latest`. Set `SCREENER_IMAGE` to use your own image; `latest` is refused. ([#78](https://github.com/kuettai/service-screener-v2/pull/78))
   - The stack adds a new S3 bucket for access logs of the results bucket, and the results bucket now requires TLS. ([#78](https://github.com/kuettai/service-screener-v2/pull/78))
   - The scheduler and cross-account roles keep only the actions the code calls. The removed actions are listed in the scheduler README. ([#78](https://github.com/kuettai/service-screener-v2/pull/78))
+  - The scan image is now built from this repo's source in CodeBuild at deploy time. The deployed commit must be on GitHub; local changes that are not pushed are not in the image. The new ECR repo is kept after `cdk destroy`. A build costs about $0.03 and runs only when a new commit is deployed. `SCREENER_IMAGE` still overrides it. ([#82](https://github.com/kuettai/service-screener-v2/pull/82)) (open)
   - The CDK update (`aws-cdk-lib` 2.278) narrows one generated IAM policy and moves generated handlers to newer runtimes. ([#77](https://github.com/kuettai/service-screener-v2/pull/77))
 - **Cross-account role template** (`usecases/crossAccounts`): `ExternalID` must be at least 16 letters or digits. ([#78](https://github.com/kuettai/service-screener-v2/pull/78))
 - **Report UI:** moved to React Router 7. An unknown page address now logs one browser warning. Sankey charts now show a tooltip on hover. ([#77](https://github.com/kuettai/service-screener-v2/pull/77))
@@ -46,6 +47,8 @@ Read these before you upgrade.
 - Glue `GlueGravitonWorker`: a Glue 6.0+ job does not use Graviton workers. ([#80](https://github.com/kuettai/service-screener-v2/pull/80))
 - Bedrock `bedrockNoAiBudget`: Bedrock is in use but there is no AI cost budget. Budgets kept in an Organizations management account are not seen from member accounts. ([#80](https://github.com/kuettai/service-screener-v2/pull/80))
 
+Framework mappings: 64 new entries across 9 frameworks, covering the new EKS checks, `bedrockNoAiBudget`, `EBSMultiAZCandidate` and 43 older rules. Rules with no mapping are listed with a reason in `frameworks/not_mappable.json`. ([#83](https://github.com/kuettai/service-screener-v2/pull/83)) (open)
+
 The EKS checks need only `ec2:DescribeFlowLogs` and `ec2:DescribeRouteTables`, both in `ReadOnlyAccess`.
 
 ### Updated checks
@@ -58,7 +61,7 @@ The EKS checks need only `ec2:DescribeFlowLogs` and `ec2:DescribeRouteTables`, b
 - SQS and S3 wildcard checks skip Deny statements and handle `NotPrincipal` and a single `Statement` object. ([#76](https://github.com/kuettai/service-screener-v2/pull/76))
 - S3 `PublicAccessDocumentation` works out access on its own, so its result no longer depends on check order. ([#76](https://github.com/kuettai/service-screener-v2/pull/76))
 - IAM: a policy version with no document no longer stops the scan. ([#72](https://github.com/kuettai/service-screener-v2/pull/72))
-- RDS `LatestInstanceGeneration`: gives the same answer on every run, and compares generations as numbers. **Pending:** local fix, not merged yet (`patches/small-bugs-2`).
+- RDS `LatestInstanceGeneration`: gives the same answer on every run, and compares generations as numbers. ([#81](https://github.com/kuettai/service-screener-v2/pull/81)) (open)
 
 ### Security fixes
 
@@ -86,4 +89,5 @@ The EKS checks need only `ec2:DescribeFlowLogs` and `ec2:DescribeRouteTables`, b
 - The end-to-end scan pins boto3 for the emulator and fails on `SerializationException`. ([#80](https://github.com/kuettai/service-screener-v2/pull/80))
 - CDK tests now run in CI instead of being skipped. ([#78](https://github.com/kuettai/service-screener-v2/pull/78))
 - Fixed flaky tests. ([#70](https://github.com/kuettai/service-screener-v2/pull/70))
-- Seed scripts use their own temp folder per run, so two runs do not clash. **Pending:** local fix, not merged yet (`patches/small-bugs-2`).
+- Seed scripts use their own temp folder per run, so two runs do not clash. ([#81](https://github.com/kuettai/service-screener-v2/pull/81)) (open)
+- The framework validator warns, without failing, on a rule with no mapping that is not in `frameworks/not_mappable.json`. ([#83](https://github.com/kuettai/service-screener-v2/pull/83)) (open)
