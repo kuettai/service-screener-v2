@@ -1,6 +1,16 @@
 #!/bin/bash
 set -e
 
+# True if $1 equals one whitespace-separated word of $2, compared as plain text.
+# A regex or grep pattern match let "us-east-1.*" or "e.2" pass as valid.
+in_word_list() {
+    local word
+    while IFS= read -r word; do
+        if [ -n "$word" ] && [ "$word" = "$1" ]; then return 0; fi
+    done < <(printf '%s\n' "$2" | tr -s '[:space:]' '\n')
+    return 1
+}
+
 # Function to validate AWS services
 validate_services() {
     # Return true if SERVICES is an empty string
@@ -9,13 +19,12 @@ validate_services() {
         return 0
     fi
 
-    local valid_services=$(aws service-quotas list-services --query 'Services[].ServiceCode')
+    local valid_services=$(aws service-quotas list-services --query 'Services[].ServiceCode' --output text)
     local invalid_services=()
 
     IFS=',' read -ra service_array <<< "$SERVICES"
     for service in "${service_array[@]}"; do
-        service=$(echo $service | xargs)
-        if ! echo "$valid_services" | grep -qw "$service"; then
+        if ! in_word_list "$service" "$valid_services"; then
             invalid_services+=("$service")
         fi
     done
@@ -43,9 +52,8 @@ validate_regions() {
 
     IFS=',' read -ra regions <<< "$REGIONS"
     for region in "${regions[@]}"; do
-        region=$(echo $region | xargs)
-        if [[ ! $valid_regions =~ (^|[[:space:]])$region($|[[:space:]]) ]]; then
-            invalid_regions+=($region)
+        if ! in_word_list "$region" "$valid_regions"; then
+            invalid_regions+=("$region")
         fi
     done
 
@@ -71,15 +79,22 @@ validate_cron() {
     fi
 }
 
-# Trim spaces around each comma-separated entry and drop empty entries:
-# "us-east-1, ap-southeast-1," -> "us-east-1,ap-southeast-1"
+# Trim spaces around each comma-separated entry, drop empty entries and repeats
+# (a DynamoDB string set refuses duplicates), keep first-seen order:
+# "us-east-1, ap-southeast-1,us-east-1," -> "us-east-1,ap-southeast-1"
 normalize_list() {
-    local items=() out=() item
+    local items=() out=() item seen dup
     IFS=',' read -ra items <<< "$1"
     for item in "${items[@]}"; do
         item="${item#"${item%%[![:space:]]*}"}"
         item="${item%"${item##*[![:space:]]}"}"
-        if [ -n "$item" ]; then out+=("$item"); fi
+        [ -n "$item" ] || continue
+        # Linear scan, not `declare -A`: macOS ships bash 3.2
+        dup=0
+        for seen in "${out[@]}"; do
+            if [ "$seen" = "$item" ]; then dup=1; break; fi
+        done
+        if [ "$dup" = 0 ]; then out+=("$item"); fi
     done
     local IFS=','
     echo "${out[*]}"
