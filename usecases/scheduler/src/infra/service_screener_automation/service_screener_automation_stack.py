@@ -19,7 +19,8 @@ from aws_cdk import (
     aws_logs as logs,
     custom_resources as cr,
     CustomResource,
-    CfnOutput
+    CfnOutput,
+    Fn
 )
 from aws_solutions_constructs.aws_eventbridge_lambda import EventbridgeToLambda
 from aws_cdk.aws_lambda_python_alpha import (
@@ -89,6 +90,43 @@ def screenerImage():
             raise ValueError("SCREENER_IMAGE must be pinned by digest (@sha256:...) or a fixed tag, not latest: " + image)
     return image
 
+SUBNET_ID = re.compile(r"subnet-[0-9a-f]{8,17}")
+VPC_ID = re.compile(r"vpc-[0-9a-f]{8,17}")
+
+def networkMode():
+    """Where the scan task runs, from SSV2_NETWORK, SUBNET_IDS and VPC_ID.
+
+    Returns ("public", None, None), ("nat", None, None) or ("subnets", vpc_id, [subnet ids]).
+    public (default): new VPC, public subnets, no NAT, the task gets a public IP.
+    nat: new VPC, private subnets with one NAT gateway, no public IP on the task.
+    subnets: the user's own private subnets (SUBNET_IDS + VPC_ID); no VPC or NAT is created.
+    """
+    mode = environ.get("SSV2_NETWORK", "").strip().lower()
+    subnets_raw = environ.get("SUBNET_IDS", "").strip()
+    vpc_id = environ.get("VPC_ID", "").strip()
+    if mode not in ("", "public", "nat"):
+        raise ValueError("SSV2_NETWORK must be public or nat (or unset): " + mode)
+    if not subnets_raw:
+        if vpc_id:
+            raise ValueError("VPC_ID is only used with SUBNET_IDS. Set SUBNET_IDS too, or unset VPC_ID")
+        return (mode or "public", None, None)
+    if mode:
+        raise ValueError("Set either SSV2_NETWORK or SUBNET_IDS, not both")
+    subnets = []
+    for s in subnets_raw.split(","):
+        s = s.strip()
+        if not s:
+            continue
+        if not SUBNET_ID.fullmatch(s):
+            raise ValueError("Invalid subnet ID in SUBNET_IDS: " + s)
+        if s not in subnets:
+            subnets.append(s)
+    if not subnets:
+        raise ValueError("SUBNET_IDS has no subnet IDs")
+    if not VPC_ID.fullmatch(vpc_id):
+        raise ValueError("SUBNET_IDS needs VPC_ID, the vpc-... ID that holds those subnets: " + vpc_id)
+    return ("subnets", vpc_id, subnets)
+
 def crossAccountRoleArns():
     names = environ.get("CROSS_ACCOUNT_ROLE_NAMES", "").strip() or DEFAULT_CROSS_ACCOUNT_ROLE_NAMES
     arns = []
@@ -112,24 +150,7 @@ class ServiceScreenerAutomationStack(Stack):
         bucket_name = environ["BUCKET_NAME"]
         prefix="Screener"
 
-        vpc = ec2.Vpc(self, "VPC",
-                    max_azs=2,
-                    nat_gateways=0,
-                    subnet_configuration=[
-                        ec2.SubnetConfiguration(
-                            name="Public",
-                            subnet_type=ec2.SubnetType.PUBLIC,
-                            cidr_mask=24
-                        )
-                        # ),
-                        # ec2.SubnetConfiguration(
-                        #     name="Isolated",
-                        #     subnet_type=ec2.SubnetType.PRIVATE_ISOLATED,
-                        #     cidr_mask=24
-                        # )
-                    ]
-        
-        )
+        vpc, task_subnets, public_ip = self.network()
         # Server access logs for the results bucket. This bucket does not log
         # itself. Log objects expire after 90 days to bound storage cost.
         access_log_bucket = s3.Bucket(self, "AccessLogBucket",
@@ -159,6 +180,7 @@ class ServiceScreenerAutomationStack(Stack):
         #Create Batch
         batch_compute_env = batch.FargateComputeEnvironment(self, "ScreenerEnv",
             vpc=vpc,
+            vpc_subnets=task_subnets,
             spot=True
         )
         # Tags.of(batch_compute_env).add("Application", "Screener")
@@ -210,7 +232,7 @@ class ServiceScreenerAutomationStack(Stack):
                 fargate_cpu_architecture=ecs.CpuArchitecture.X86_64,
                 fargate_operating_system_family=ecs.OperatingSystemFamily.LINUX,
                 job_role=job_role_,
-                assign_public_ip=True,
+                assign_public_ip=public_ip,
             ),
         )
         if image_build:
@@ -393,6 +415,32 @@ class ServiceScreenerAutomationStack(Stack):
                 physical_resource_id=custom_resources.PhysicalResourceId.of(table.table_name+'_insert')
             )
             '''
+
+    def network(self):
+        """VPC, subnets for the scan task, and whether the task gets a public IP (see networkMode)."""
+        mode, vpc_id, subnet_ids = networkMode()
+        if mode == "subnets":
+            # The user's subnets must reach AWS APIs (NAT, Transit Gateway or endpoints)
+            vpc = ec2.Vpc.from_vpc_attributes(self, "VPC", vpc_id=vpc_id,
+                availability_zones=[Fn.select(0, Fn.get_azs())])
+            subnets = [ec2.Subnet.from_subnet_id(self, "TaskSubnet" + str(i), s)
+                       for i, s in enumerate(subnet_ids)]
+            return vpc, ec2.SubnetSelection(subnets=subnets), False
+        public = ec2.SubnetConfiguration(name="Public", subnet_type=ec2.SubnetType.PUBLIC, cidr_mask=24)
+        if mode == "public":
+            # Fails under VPC Block Public Access: the task cannot reach ECR (see README)
+            vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=0, subnet_configuration=[public])
+            return vpc, ec2.SubnetSelection(subnet_type=ec2.SubnetType.PUBLIC), True
+        # nat: the public subnets ("Public" keeps their CIDRs, so a public stack updates in place)
+        # only hold the NAT gateway. One NAT, not one per AZ: a scan can wait for a retry.
+        vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=1, subnet_configuration=[
+            public,
+            ec2.SubnetConfiguration(name="Private", subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS, cidr_mask=24),
+        ])
+        private = ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS)
+        # Free; S3 traffic (results upload, scan reads) skips the NAT data charge
+        vpc.add_gateway_endpoint("S3Endpoint", service=ec2.GatewayVpcEndpointAwsService.S3, subnets=[private])
+        return vpc, private, False
 
     def imageFromSource(self, dirname):
         """Build the scan image from public GitHub source in CodeBuild, into a private ECR repo.
