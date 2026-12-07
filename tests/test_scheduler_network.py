@@ -166,6 +166,34 @@ def test_synth_own_subnets(monkeypatch):
     assert sg['Properties']['VpcId'] == VPC
 
 
+def _ce_id(tpl):
+    (cid,) = [k for k, r in tpl['Resources'].items() if r['Type'] == 'AWS::Batch::ComputeEnvironment']
+    return cid
+
+
+def test_compute_environment_replaced_on_network_change(monkeypatch):
+    # Batch refuses a CloudFormation in-place update of a Fargate compute environment's
+    # subnets, so each network gets its own logical ID. Public keeps the original ID.
+    public = _ce_id(_template(monkeypatch))
+    nat = _ce_id(_template(monkeypatch, SSV2_NETWORK='nat'))
+    own = _ce_id(_template(monkeypatch, SUBNET_IDS=SUB_A, VPC_ID=VPC))
+    own2 = _ce_id(_template(monkeypatch, SUBNET_IDS=SUB_A + ',' + SUB_B, VPC_ID=VPC))
+    own_again = _ce_id(_template(monkeypatch, SUBNET_IDS=SUB_A, VPC_ID=VPC))
+    assert public.startswith('ScreenerEnv') and not public.startswith(('ScreenerEnvNat', 'ScreenerEnvSubnets'))
+    assert nat.startswith('ScreenerEnvNat')
+    assert own.startswith('ScreenerEnvSubnets')
+    assert len({public, nat, own, own2}) == 4
+    assert own == own_again
+
+
+@pytest.mark.parametrize('env', [{}, {'SSV2_NETWORK': 'nat'}, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
+def test_job_queue_uses_the_compute_environment(monkeypatch, env):
+    tpl = _template(monkeypatch, **env)
+    (q,) = _of_type(tpl, 'AWS::Batch::JobQueue')
+    refs = [o['ComputeEnvironment'] for o in q['Properties']['ComputeEnvironmentOrder']]
+    assert refs == [{'Fn::GetAtt': [_ce_id(tpl), 'ComputeEnvironmentArn']}] or refs == [{'Ref': _ce_id(tpl)}]
+
+
 @pytest.mark.parametrize('env', [{}, {'SSV2_NETWORK': 'nat'}, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
 def test_synth_no_ingress_any_mode(monkeypatch, env):
     tpl = _template(monkeypatch, **env)

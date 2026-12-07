@@ -27,6 +27,7 @@ from aws_cdk.aws_lambda_python_alpha import (
     PythonFunction,
 )
 from os import path, environ
+import hashlib
 import re
 # subprocess only runs git with fixed arguments (see _git)
 import subprocess  # nosec B404
@@ -150,7 +151,7 @@ class ServiceScreenerAutomationStack(Stack):
         bucket_name = environ["BUCKET_NAME"]
         prefix="Screener"
 
-        vpc, task_subnets, public_ip = self.network()
+        vpc, task_subnets, public_ip, network_key = self.network()
         # Server access logs for the results bucket. This bucket does not log
         # itself. Log objects expire after 90 days to bound storage cost.
         access_log_bucket = s3.Bucket(self, "AccessLogBucket",
@@ -178,7 +179,10 @@ class ServiceScreenerAutomationStack(Stack):
             server_access_logs_prefix="access-logs/"
         )
         #Create Batch
-        batch_compute_env = batch.FargateComputeEnvironment(self, "ScreenerEnv",
+        # CloudFormation cannot update a Fargate compute environment's subnets in place
+        # (Batch rejects it, and the rollback fails the same way). A new ID per network
+        # replaces it instead; the job queue moves to the new one.
+        batch_compute_env = batch.FargateComputeEnvironment(self, "ScreenerEnv" + network_key,
             vpc=vpc,
             vpc_subnets=task_subnets,
             spot=True
@@ -417,7 +421,11 @@ class ServiceScreenerAutomationStack(Stack):
             '''
 
     def network(self):
-        """VPC, subnets for the scan task, and whether the task gets a public IP (see networkMode)."""
+        """VPC, task subnets, whether the task gets a public IP, and a key naming this network.
+
+        The key is "" for the default public mode (so deployed stacks keep their compute
+        environment), "Nat", or "Subnets" plus a hash of VPC_ID and SUBNET_IDS.
+        """
         mode, vpc_id, subnet_ids = networkMode()
         if mode == "subnets":
             # The user's subnets must reach AWS APIs (NAT, Transit Gateway or endpoints)
@@ -425,12 +433,13 @@ class ServiceScreenerAutomationStack(Stack):
                 availability_zones=[Fn.select(0, Fn.get_azs())])
             subnets = [ec2.Subnet.from_subnet_id(self, "TaskSubnet" + str(i), s)
                        for i, s in enumerate(subnet_ids)]
-            return vpc, ec2.SubnetSelection(subnets=subnets), False
+            key = "Subnets" + hashlib.sha256(",".join([vpc_id] + subnet_ids).encode()).hexdigest()[:8]
+            return vpc, ec2.SubnetSelection(subnets=subnets), False, key
         public = ec2.SubnetConfiguration(name="Public", subnet_type=ec2.SubnetType.PUBLIC, cidr_mask=24)
         if mode == "public":
             # Fails under VPC Block Public Access: the task cannot reach ECR (see README)
             vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=0, subnet_configuration=[public])
-            return vpc, ec2.SubnetSelection(subnet_type=ec2.SubnetType.PUBLIC), True
+            return vpc, ec2.SubnetSelection(subnet_type=ec2.SubnetType.PUBLIC), True, ""
         # nat: the public subnets ("Public" keeps their CIDRs, so a public stack updates in place)
         # only hold the NAT gateway. One NAT, not one per AZ: a scan can wait for a retry.
         vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=1, subnet_configuration=[
@@ -440,7 +449,7 @@ class ServiceScreenerAutomationStack(Stack):
         private = ec2.SubnetSelection(subnet_type=ec2.SubnetType.PRIVATE_WITH_EGRESS)
         # Free; S3 traffic (results upload, scan reads) skips the NAT data charge
         vpc.add_gateway_endpoint("S3Endpoint", service=ec2.GatewayVpcEndpointAwsService.S3, subnets=[private])
-        return vpc, private, False
+        return vpc, private, False, "Nat"
 
     def imageFromSource(self, dirname):
         """Build the scan image from public GitHub source in CodeBuild, into a private ECR repo.
