@@ -218,6 +218,9 @@ cron(15 23 * * ? *)
 
 ```
 ## Prepare the architecture
+## Set both: cdk reads AWS_REGION (it can ignore AWS_DEFAULT_REGION when your
+## AWS profile has a region); the aws CLI in deploy.sh reads either.
+export AWS_REGION=<YOUR_REGION>
 export AWS_DEFAULT_REGION=<YOUR_REGION>
 cd usecases/scheduler/src/infra
 pip install -r requirements.txt
@@ -256,7 +259,8 @@ The configuration setup is to be done in DynamoDB, a table called: <TODO>
 1. Please make sure the IAM role has the permission to perform `iam:CreateRole` action
 
 ### CDK Deploy Failed
-1. Make sure your CDK bootstrap `region` is same as the one used for CDK deploy. You can either 1/ export AWS_DEFAULT_REGION=<YOUR_REGION>, or 2/ cdk deploy --profile <YOUR_PROFILE>
+1. Make sure your CDK bootstrap `region` is same as the one used for CDK deploy. You can either 1/ export AWS_REGION=<YOUR_REGION> (and AWS_DEFAULT_REGION for the aws CLI), or 2/ cdk deploy --profile <YOUR_PROFILE>
+1. `SSM parameter /cdk-bootstrap/hnb659fds/version not found in aws://<account>/<other region>`: cdk used your profile's region, not the one you exported. `AWS_DEFAULT_REGION` alone is not enough; `export AWS_REGION=<YOUR_REGION>` and run `cdk deploy` again.
 
 
 ### Scan image build failed
