@@ -113,14 +113,14 @@ The scan task must reach Amazon ECR (to pull the image), Amazon S3 and the AWS A
 
 When to use each:
 - Public: the account has no [VPC Block Public Access](https://docs.aws.amazon.com/vpc/latest/userguide/security-vpc-bpa.html) (BPA) and allows public IPs on tasks. The security group has no inbound rules.
-- NAT: the account turns on VPC BPA (either mode), or tasks must not have public IPs. The cost runs all month, not only during scans.
+- NAT: the account turns on VPC BPA in ingress-only mode (`block-ingress`), or tasks must not have public IPs. The cost runs all month, not only during scans. In bidirectional mode (`block-bidirectional`) BPA blocks NAT gateway traffic too, so this mode alone does not work there; use your own subnets whose internet route is allowed (for example through a central egress VPC that is excluded from BPA).
 - Your subnets: you already have private subnets with a route to the internet (NAT gateway, Transit Gateway or a central egress VPC). The subnets must be in `VPC_ID`. The stack does not check their routes; if they cannot reach ECR, the job fails as described in [Troubleshooting](#scan-job-fails-with-resourceinitializationerror).
 
 `cdk deploy` stops with an error if `SSV2_NETWORK` is not `public` or `nat`, if you set both `SSV2_NETWORK` and `SUBNET_IDS`, if `SUBNET_IDS` has no valid `subnet-` IDs, or if `SUBNET_IDS` and `VPC_ID` are not set together.
 
 ### Upgrade note: network
 
-Existing stacks keep the default public mode, so `cdk deploy` with no new variables changes nothing. Moving a deployed stack to `SSV2_NETWORK=nat` keeps the VPC and its public subnets, and adds private subnets, the NAT gateway and the endpoint. Moving back (deploy without `SSV2_NETWORK`) removes them and stops the NAT charge. Moving to or from `SUBNET_IDS`, or changing `SUBNET_IDS`, uses a different VPC or subnets.
+Existing stacks keep the default public mode, so `cdk deploy` with no new variables keeps the same VPC, subnets and compute environment. Moving a deployed stack to `SSV2_NETWORK=nat` keeps the VPC and its public subnets, and adds private subnets, the NAT gateway and the endpoint. Moving back (deploy without `SSV2_NETWORK`) removes them and stops the NAT charge. Moving to or from `SUBNET_IDS`, or changing `SUBNET_IDS`, uses a different VPC or subnets.
 
 Each network change replaces the Batch compute environment and its security group, because AWS Batch cannot move a Fargate compute environment to other subnets in place. The job queue moves to the new one. Run the change when no scan is running.
 
@@ -296,7 +296,7 @@ The task cannot reach ECR. In the default public mode this almost always means t
 ```
 aws ec2 describe-vpc-block-public-access-options --query VpcBlockPublicAccessOptions.InternetGatewayBlockMode
 ```
-`block-ingress` or `block-bidirectional` blocks the task's direct internet route. Do not turn BPA off for this. Redeploy with `SSV2_NETWORK=nat`, or with `SUBNET_IDS` and `VPC_ID` for private subnets that already reach the internet (see [Network](#network)). With your own subnets, check their route to a NAT or Transit Gateway.
+`block-ingress` or `block-bidirectional` blocks the task's direct internet route. Do not turn BPA off for this. With `block-ingress`, redeploy with `SSV2_NETWORK=nat`. With `block-bidirectional`, NAT gateway traffic is blocked as well, so redeploy with `SUBNET_IDS` and `VPC_ID` for private subnets whose internet route BPA allows (see [Network](#network)). With your own subnets, check their route to a NAT or Transit Gateway.
 
 ### Invalid Cron
 1. Check logs in cloudwatch in the configUpdater lambda to identify error
