@@ -120,7 +120,7 @@ When to use each:
 
 ### Upgrade note: network
 
-Existing stacks keep the default public mode, so `cdk deploy` with no new variables keeps the same VPC, subnets and compute environment. Moving a deployed stack to `SSV2_NETWORK=nat` keeps the VPC and its public subnets, and adds private subnets, the NAT gateway and the endpoint. Moving back (deploy without `SSV2_NETWORK`) removes them and stops the NAT charge. Moving to or from `SUBNET_IDS`, or changing `SUBNET_IDS`, uses a different VPC or subnets.
+Existing stacks keep the default public mode, so `cdk deploy` with no new variables keeps the same VPC, subnets and compute environment. Moving a deployed stack to `SSV2_NETWORK=nat` keeps the VPC and its public subnets, and adds private subnets, the NAT gateway and the endpoint. Moving back (deploy without `SSV2_NETWORK`) removes them and stops the NAT charge. Moving to `SUBNET_IDS` deletes the VPC the stack made (with its NAT gateway, if any). Moving back from `SUBNET_IDS` creates a new VPC with new IDs. Changing `SUBNET_IDS` only moves the compute environment.
 
 Each network change replaces the Batch compute environment and its security group, because AWS Batch cannot move a Fargate compute environment to other subnets in place. The job queue moves to the new one. Run the change when no scan is running.
 
