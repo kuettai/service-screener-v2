@@ -76,7 +76,7 @@ Security of the build:
 - The CodeBuild role can push and pull only this repository. The two Lambda functions that start and watch the build can only call `codebuild:StartBuild` and `codebuild:BatchGetBuilds` on this project.
 - Build logs go to a CloudWatch log group kept for 30 days.
 
-The ECR repository is kept when you delete the stack. Delete it in the ECR console if you no longer need it.
+The ECR repository is kept when you delete the stack. See [Deleting the stack](#deleting-the-stack).
 
 ### Upgrade note: scan image
 
@@ -252,6 +252,24 @@ The configuration setup is to be done in DynamoDB, a table called: <TODO>
 - regions (stringset): valid [list of regions](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.RegionsAndAvailabilityZones.html). e.g: ap-southeast-1 | us-east-1 | ALL
 - services (stringset, optional): leave it empty to scan all supported services, else you can refers to [list of valid services here](https://github.com/aws-samples/service-screener-v2/tree/main/services)
 - crossAccounts (string, optional): need to upload a valid crossAccounts.json here. You can refers to [this sample](https://github.com/aws-samples/service-screener-v2/blob/main/crossAccounts.sample.json) or [follows this](https://github.com/aws-samples/service-screener-v2/tree/main/usecases/accountsWithinOrganization) to generate the json if the list of accounts are within the same Organization.
+
+## Deleting the stack
+
+First delete every configuration item from the DynamoDB table. Each delete makes the ConfigUpdater Lambda remove that configuration's EventBridge schedule and its `Screener-<name>` SNS topic. Those are not part of the stack, so deleting the stack does not remove them.
+
+Then run `cdk destroy`. These resources are kept on purpose, so you do not lose scan history by accident. Delete them yourself when you no longer need them:
+
+| Resource | Why it is kept | How to delete |
+|---|---|---|
+| Results S3 bucket (logical ID starts with your `BUCKET_NAME`) | Holds every scan's `output.zip` and `workItem.xlsx` | Versioned: delete all object versions, then the bucket |
+| Access-log S3 bucket (`AccessLogBucket`) | Server access logs of the results bucket (expire after 90 days) | Same as above |
+| ECR repository (`ScreenerImageRepo`) | The scan images | `aws ecr delete-repository --force` |
+| DynamoDB table (`screener-scheduler`) | Your configurations | `aws dynamodb delete-table` |
+
+Not created by the stack, so also left behind:
+- `/aws/lambda/...-BucketNotificationsHandl...` and `/aws/lambda/...-CustomVpcRestrictDefault...`: log groups of two helper functions that CDK adds. They keep logs forever unless you set a retention.
+- `/aws/batch/job`: the account's default AWS Batch log group, which Batch creates on the first job if it is missing. Other Batch jobs in the Region may use it; delete it only if nothing else does.
+- Stacks deployed before this version: the old `/aws/lambda/ServiceScreenerAutomation...` log groups of the stack's own functions. Since this version, those functions log to log groups owned by the stack (kept 30 days, deleted with the stack).
 
 ## Troubleshooting
 ### CDK Bootstrap Failed

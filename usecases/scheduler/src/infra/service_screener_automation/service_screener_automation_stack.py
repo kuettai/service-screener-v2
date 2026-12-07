@@ -279,6 +279,7 @@ class ServiceScreenerAutomationStack(Stack):
             handler="configUpdater.lambda_handler",
             code=lambda_.Code.from_asset(path.join(dirname, "../../lambda/ssv2_configUpdater")),
             timeout=Duration.minutes(5),
+            log_group=self.functionLogs("ScreenerUpdate"),
             # dead_letter_topic=
             environment={
                 "SSV2_S3_BUCKET": bucket.bucket_name,
@@ -335,6 +336,7 @@ class ServiceScreenerAutomationStack(Stack):
             handler="resultProcesser.lambda_handler",
             code=lambda_.Code.from_asset(path.join(dirname, "../../lambda/ssv2_resultProcesser")),
             timeout=Duration.minutes(5),
+            log_group=self.functionLogs("ScreenerResultsProcessor"),
             environment={
                 "SSV2_SNSARN_PREFIX": prefix
             }
@@ -419,6 +421,17 @@ class ServiceScreenerAutomationStack(Stack):
                 physical_resource_id=custom_resources.PhysicalResourceId.of(table.table_name+'_insert')
             )
             '''
+
+    def functionLogs(self, name):
+        """A stack-owned log group for a Lambda function: kept 30 days, deleted with the stack.
+
+        Without it Lambda creates /aws/lambda/<function> itself, which never expires and
+        stays behind after the stack is deleted.
+        """
+        return logs.LogGroup(self, name + "Logs",
+            retention=logs.RetentionDays.ONE_MONTH,
+            removal_policy=RemovalPolicy.DESTROY
+        )
 
     def network(self):
         """VPC, task subnets, whether the task gets a public IP, and a key naming this network.
@@ -523,7 +536,8 @@ class ServiceScreenerAutomationStack(Stack):
             runtime=lambda_.Runtime.PYTHON_3_12,
             handler="imageBuilder.on_event",
             code=builder_code,
-            timeout=Duration.minutes(1)
+            timeout=Duration.minutes(1),
+            log_group=self.functionLogs("ScreenerImageBuildStart")
         )
         start_fn.add_to_role_policy(iam.PolicyStatement(
             resources=[project.project_arn],
@@ -533,7 +547,8 @@ class ServiceScreenerAutomationStack(Stack):
             runtime=lambda_.Runtime.PYTHON_3_12,
             handler="imageBuilder.is_complete",
             code=builder_code,
-            timeout=Duration.minutes(1)
+            timeout=Duration.minutes(1),
+            log_group=self.functionLogs("ScreenerImageBuildCheck")
         )
         check_fn.add_to_role_policy(iam.PolicyStatement(
             resources=[project.project_arn],
@@ -543,7 +558,9 @@ class ServiceScreenerAutomationStack(Stack):
             on_event_handler=start_fn,
             is_complete_handler=check_fn,
             query_interval=Duration.seconds(30),
-            total_timeout=Duration.minutes(45)
+            total_timeout=Duration.minutes(45),
+            # The provider's own framework functions log here
+            log_group=self.functionLogs("ScreenerImageBuildProvider")
         )
         # A new SSV2_REF or SSV2_REPO changes these properties and starts a new build
         build = CustomResource(self, "ScreenerImageBuildRun",
