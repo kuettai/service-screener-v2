@@ -190,8 +190,9 @@ main() {
     echo -e "${YELLOW}🤖 Sending request to Kiro...${NC}"
 
     # Model for this run only; your global Kiro CLI settings stay as they are.
-    # Only file read/write is trusted: Kiro asks before each shell command.
-    kiro-cli chat --model claude-sonnet-4.5 --trust-tools=fs_read,fs_write @${prompt_filename}
+    # Only file read is trusted. Scan data goes into the prompt, so Kiro asks
+    # before each file write and each shell command.
+    kiro-cli chat --model claude-sonnet-4.5 --trust-tools=fs_read @${prompt_filename}
     
     # Check if the command was successful
     if [ $? -eq 0 ]; then

@@ -1,4 +1,4 @@
-"""usecases/wa-summarizer: scripts trust only file tools and leave settings alone.
+"""usecases/wa-summarizer: scripts trust only file reads and leave settings alone.
 
 They ran `kiro-cli settings chat.defaultModel ...`, which rewrote the user's
 global default model, then `kiro-cli chat --trust-all-tools`, which let the
@@ -34,10 +34,12 @@ def test_no_global_settings_change_and_no_trust_all(path):
 
 
 @pytest.mark.parametrize('path', CHAT_SCRIPTS, ids=os.path.basename)
-def test_chat_sets_model_per_run_and_trusts_file_tools_only(path):
+def test_chat_sets_model_per_run_and_trusts_file_reads_only(path):
+    # Scan data (resource names, tags) goes into the prompt, so the user
+    # confirms every write and shell command; only reads are trusted.
     chats = [line for line in _code_lines(path) if 'kiro-cli chat' in line]
     assert chats
     for line in chats:
         assert '--model ' in line
         trusted = re.search(r'--trust-tools=(\S*)', line).group(1)
-        assert set(trusted.split(',')) == {'fs_read', 'fs_write'}
+        assert trusted.split(',') == ['fs_read']
