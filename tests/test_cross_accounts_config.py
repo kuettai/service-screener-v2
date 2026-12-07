@@ -1,8 +1,8 @@
 """crossAccounts.json: the sample is valid, and RoleName may be left out.
 
 The sample used ExternalId "abc123" and "zzz", shorter than the 16 characters
-usecases/crossAccounts/crossAccountRoleCF.yml requires ("zzz" is not even
-valid for STS on its own). With no RoleName in "general" or the account,
+usecases/crossAccounts/crossAccountRoleCF.yml requires (STS alone accepts
+2 or more characters, so both passed STS but fit no role from the template). With no RoleName in "general" or the account,
 validateRoles() raised KeyError and the whole scan stopped.
 """
 import json

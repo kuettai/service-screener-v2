@@ -68,6 +68,10 @@ def _build_scan_cmd(
     if not regions:
         regions = [_default_region(profile)]
     cmd.extend(["--regions", ",".join(regions)])
+    # main.py keeps its checkpoint after a scan, so the next scan of the same
+    # scope asks "Resume?" on stdin. The MCP client cannot answer that, so
+    # always start fresh.
+    cmd.extend(["--resume", "0"])
     if services:
         cmd.extend(["--services", ",".join(services)])
     if frameworks:

@@ -65,6 +65,13 @@ def test_scan_with_regions_keeps_them(scanner, no_aws_region):
     assert cmd[cmd.index('--regions') + 1] == 'us-east-1,ap-southeast-1'
 
 
+def test_scan_never_asks_to_resume(scanner, no_aws_region):
+    # The checkpoint stays after a scan; without --resume 0 the next scan of
+    # the same scope asks "Resume?" on stdin, which an MCP client cannot answer.
+    cmd = scanner._build_scan_cmd(regions=['us-east-1'], services=['s3'])
+    assert cmd[cmd.index('--resume') + 1] == '0'
+
+
 def test_scan_without_any_region_is_a_clear_error(scanner, no_aws_region):
     with pytest.raises(scanner.ScanError, match='No region given'):
         scanner._build_scan_cmd(services=['s3'])
