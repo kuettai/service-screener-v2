@@ -11,6 +11,21 @@ in_word_list() {
     return 1
 }
 
+# deploy.sh lives in usecases/scheduler/src/infra; the repo root is four levels up
+ARGUPARSER="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../.." && pwd)/utils/ArguParser.py"
+
+# Print the screener's valid service names, one per line, from the --services
+# default in utils/ArguParser.py (read from the repo so it cannot drift)
+screener_services() {
+    python3 -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("ssv2_arguparser", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+print("\n".join(mod.ArguParser.CLI_ARGUMENT_RULES["services"]["default"].split(",")))
+' "$ARGUPARSER"
+}
+
 # Function to validate AWS services
 validate_services() {
     # Return true if SERVICES is an empty string
@@ -19,7 +34,13 @@ validate_services() {
         return 0
     fi
 
-    local valid_services=$(aws service-quotas list-services --query 'Services[].ServiceCode' --output text)
+    # The screener's own list (--services default), not Service Quotas codes:
+    # those differ for cognito, emr, efs, eventbridge, stepfunctions and more.
+    local valid_services
+    if ! valid_services=$(screener_services); then
+        echo "Could not read the screener service list from $ARGUPARSER"
+        return 1
+    fi
     local invalid_services=()
 
     IFS=',' read -ra service_array <<< "$SERVICES"
@@ -47,7 +68,11 @@ validate_regions() {
         return 0
     fi
 
-    local valid_regions=$(aws ec2 describe-regions --query 'Regions[].RegionName' --output text)
+    local valid_regions
+    if ! valid_regions=$(aws ec2 describe-regions --query 'Regions[].RegionName' --output text); then
+        echo "Could not list regions (aws ec2 describe-regions failed, see the error above)"
+        return 1
+    fi
     local invalid_regions=()
 
     IFS=',' read -ra regions <<< "$REGIONS"
@@ -62,6 +87,25 @@ validate_regions() {
         return 0
     else
         echo "The following regions are invalid: ${invalid_regions[*]}"
+        return 1
+    fi
+}
+
+# Function to validate EMAIL_LIST (empty is allowed: no email subscriptions)
+validate_emails() {
+    local email_regex='^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$'
+    local invalid_emails=() emails=() email
+    IFS=',' read -ra emails <<< "$EMAIL_LIST"
+    for email in "${emails[@]}"; do
+        if [[ ! $email =~ $email_regex ]]; then
+            invalid_emails+=("$email")
+        fi
+    done
+
+    if [ ${#invalid_emails[@]} -eq 0 ]; then
+        return 0
+    else
+        echo "The following emails are invalid: ${invalid_emails[*]}"
         return 1
     fi
 }
@@ -122,6 +166,12 @@ if ! validate_regions "$REGIONS"; then
     exit 1
 fi
 
+# Validate emails
+if ! validate_emails; then
+    echo "Please enter valid email(s) in EMAIL_LIST, comma separated"
+    exit 1
+fi
+
 # Validate cron expression
 if ! validate_cron "$FREQUENCY"; then
     echo "Please enter a valid cron expression"
@@ -140,15 +190,23 @@ echo "DynamoDB table name: $TABLE_NAME"
 
 # Insert initial item into DynamoDB
 echo "Inserting initial item into DynamoDB..."
+# Build the item with json.dumps so a quote or backslash in a value cannot break
+# the JSON. An empty list is stored as [""], which configUpdater reads as "all".
+ITEM=$(python3 -c '
+import json, sys
+name, services, regions, emails, frequency, cross = sys.argv[1:7]
+print(json.dumps({
+    "name": {"S": name},
+    "services": {"SS": services.split(",")},
+    "regions": {"SS": regions.split(",")},
+    "emails": {"SS": emails.split(",")},
+    "frequency": {"S": frequency},
+    "crossAccounts": {"S": cross},
+}))
+' "${NAME:-}" "$SERVICES" "$REGIONS" "$EMAIL_LIST" "$FREQUENCY" "${CROSSACCOUNTS:-}")
+
 aws dynamodb put-item \
-    --table-name $TABLE_NAME \
-    --item '{
-    "name": {"S": "'"$NAME"'"},
-    "services": {"SS": ["'"$(echo $SERVICES | sed "s/,/\",\"/g")"'"]},
-    "regions": {"SS": ["'"$(echo $REGIONS | sed "s/,/\",\"/g")"'"]},
-    "emails": {"SS": ["'"$(echo $EMAIL_LIST | sed "s/,/\",\"/g")"'"]},
-    "frequency": {"S": "'"$FREQUENCY"'"},
-    "crossAccounts": {"S": "'"$(echo "$CROSSACCOUNTS" | sed 's/"/\\"/g')"'"}
-  }'
+    --table-name "$TABLE_NAME" \
+    --item "$ITEM"
 
 echo "Initial item inserted successfully"

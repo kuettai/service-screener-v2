@@ -103,11 +103,16 @@ Read by `src/infra/deploy.sh` (the first schedule config):
 | `FREQUENCY` | must be set | `cron(30 0 ? * 1 *)` | EventBridge cron, UTC. Day of week as a number, 1 = Sunday: `deploy.sh` refuses day names such as `SUN`. |
 | `CROSSACCOUNTS` | yes (may be empty) | `'{"general": {...}, "accountLists": {...}}'` | Same shape as `crossAccounts.json`. |
 
-`deploy.sh` checks `SERVICES` against `aws service-quotas list-services` codes and
+`deploy.sh` checks `SERVICES` against the screener's own list, the `--services` default in
+`utils/ArguParser.py` (read with `python3` at run time, so it follows that file), and
 `REGIONS` against `aws ec2 describe-regions`, as exact text: `us-east-1.*` or `e.2` is
-refused, not read as a pattern. A Service Screener name with no Service Quotas code of the
-same word is refused. Not tested against real Service Quotas codes; check a refused name
-with that command.
+refused, not read as a pattern. Service Quotas codes are not used (`cognito`, `emr`,
+`efs`, `stepfunctions` and others have different codes there). If `describe-regions` fails
+(for example AccessDenied), `deploy.sh` says it could not list regions.
+
+`EMAIL_LIST` may be empty; otherwise each entry must look like `name@domain.tld`
+(letters, digits and `._%+-` before the `@`). The DynamoDB item is built with Python
+`json.dumps`, so a quote or backslash in `NAME` or `CROSSACCOUNTS` is stored as typed.
 
 `deploy.sh` trims spaces around each entry of `EMAIL_LIST`, `SERVICES` and `REGIONS`,
 drops empty entries, and drops repeats, keeping first-seen order:
