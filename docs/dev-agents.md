@@ -28,7 +28,7 @@ Code, Codex, Copilot, Amazon Q) and for people.
 | `utils/Tools.py` | `_pi`, `_info`, `_warn`, `htmlLink()`, `EXTERNAL_LINK_REL`. |
 | `utils/PolicyPrincipal.py`, `utils/Policy.py` | Shared IAM and resource-policy parsing. Reuse these for public-access checks. |
 | `utils/CheckRunner.py`, `run_check.py` | Run one check or one service, on AWS or on the AWS Emulator. |
-| `utils/Checkpoint.py` | Resume support (`--resume`). Services call `registerItems()` before detail fetches. |
+| `utils/Checkpoint.py` | Resume support (`--resume`). Services call `Service.registerItems()` (`services/Service.py`) before detail fetches. |
 | `utils/RemediationResolver.py` | Fills `{ResourceName}` and similar in `remediation` commands. |
 | `utils/OutputGenerator.py`, `services/Reporter.py`, `services/PageBuilder.py` | Build the HTML, JSON, CSV and Excel output. |
 | `utils/services-template/` | Scaffold used by `scripts/CreateService.py`. |
@@ -63,11 +63,24 @@ Code, Codex, Copilot, Amazon Q) and for people.
    Look for an existing check that already covers the idea. Do not add a duplicate.
 2. Pick the driver for the resource type. Add `def _check<CheckName>(self):`.
    Names are camelCase (the code came from PHP). A method without the `_check` prefix never runs.
+   A new driver copies the constructor of a nearby one (for example
+   `services/sqs/drivers/SqsQueueDriver.py`): keep the resource and clients on `self`, call
+   `self.addII()` for inventory fields, set `self._resourceName`, then `self.init()`. Clients
+   come from `self.ssBoto.client('<svc>', config=self.bConfig)` in the service class. Tag
+   filters use `self.resourceHasTags(tags)` (`services/Service.py`). Full samples: [DevelopmentGuide.md](DevelopmentGuide.md).
 3. Use data the service class already fetched. If you need a new API call, add it in the
    service class or memoize it (`self._memo`, `self._sharedMemo` in `Evaluator`). Read-only
    APIs only. Handle pagination.
 4. Handle errors. On `AccessDenied` and similar codes, return `[0, 'Unable to evaluate: ...']`.
    Never `[1, ...]` when you could not read the data.
+
+   ```python
+   try:
+       tags = self.sqs_client.list_queue_tags(QueueUrl=self.queue_url).get('Tags', {})
+   except botocore.exceptions.ClientError as e:
+       self.results['OwnerTag'] = [0, f"Unable to evaluate ({e.response['Error']['Code']})"]
+       return
+   ```
 5. Add the entry to `services/<svc>/<svc>.reporter.json` (fields below). The key must equal
    the name you write into `self.results`.
 6. Map it in at least one `frameworks/<NAME>/map.json`, or add `"<svc>.<CheckName>": "<reason>"`
@@ -76,7 +89,9 @@ Code, Codex, Copilot, Amazon Q) and for people.
    fix it anyway. A map entry to a check that does not exist DOES fail: the report would
    show it as a green "compliant" tick.
 7. Write tests (see Testing): a Stubber test for each branch, and an emulator flag -> fix ->
-   re-run test when the emulator supports the API.
+   re-run test when the emulator supports the API. `.gitignore` used to hide new
+   `test*` files under `tests/`; it no longer does. Still check that `git status` lists
+   your new test file before you commit.
 8. If the service has a simulation, add the misconfigured resource to
    `create_test_resources.sh` and remove it in `cleanup_test_resources.sh`.
 9. Add a line to `CHANGELOG.md` under `## [Unreleased]` (see PR rules).
@@ -131,6 +146,9 @@ pip install -r usecases/scheduler/src/infra/requirements.txt pyyaml==6.0.4
 env -u AWS_PROFILE SSV2_REQUIRE_IAC_TESTS=1 pytest -q -rs --ignore=tests/emulator
 ```
 
+- If collection fails with `JSIIError: Cannot use the jsii package cache` (some hosts, for
+  example when a parent folder of `$HOME` has another owner), add
+  `JSII_RUNTIME_PACKAGE_CACHE=disabled` in front of the `pytest` command.
 - Run it on Python 3.13 and on 3.14. 3.14 starts workers with `forkserver` by default;
   `main.py` forces `fork` on Linux (see `tests/test_main_guard.py`).
 - `env -u AWS_PROFILE` keeps your own profile from leaking into tests.
@@ -146,10 +164,44 @@ and empty-list cases.
 Full guide: [../tests/emulator/README.md](../tests/emulator/README.md). The emulator binds to
 `127.0.0.1` only and needs no AWS account.
 
+Get the binary (Linux x86_64): do what the `Download and verify the AWS Emulator` step in
+[../.github/workflows/e2e-emulator.yml](../.github/workflows/e2e-emulator.yml) does. It
+downloads the RPM at `EMULATOR_URL`, checks its GPG signature against the key with
+fingerprint `EMULATOR_KEY_FPR`, and only then unpacks it with `rpm2cpio | cpio -idm`. The
+binary is `opt/aws-emulator/bin/aws-emulator`. Never skip the signature check. The docker
+image route is in `tests/emulator/README.md`.
+
+Pick a free port (default 9297; another session may be using it), then start it:
+
 ```bash
-python -m pytest tests/emulator -q
-python3 run_check.py --service s3 --check PublicReadAccessBlock --emulator --resource my-bucket --expect -1
+PORT=9311
+python3 -c "import socket,sys; s=socket.socket(); sys.exit(s.connect_ex(('127.0.0.1',$PORT))==0)" || echo "port busy"
+EMULATOR_TELEMETRY=off <path>/aws-emulator -b 127.0.0.1 -p $PORT &
+SS_EMULATOR_PORT=$PORT python -m pytest tests/emulator/test_emu_s3_template.py -q
+python3 run_check.py --service s3 --check PublicReadAccessBlock --emulator $PORT --resource my-bucket --expect -1
 ```
+
+Run the test file for your service. The whole `tests/emulator` folder takes more than
+5 minutes and is not a CI gate; some of its tests fail on the pinned emulator version.
+`run_check.py` exits 1 when the result differs from `--expect`. `--emulator` without a port
+means 9297. The emulator writes its CA and endpoint files to
+`~/.aws/emulator/<port>/`; stop it by its PID and remove that folder when done.
+
+To run `main.py` or the AWS CLI against it, point every call at the emulator in that shell
+(the same block as `scripts/e2e-emulator.sh`):
+
+```bash
+E=~/.aws/emulator/$PORT
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_PROFILE AWS_DEFAULT_PROFILE
+export AWS_ENDPOINT_URL=https://127.0.0.1:$PORT AWS_SHARED_CREDENTIALS_FILE=$E/emulator_credentials \
+  AWS_CONFIG_FILE=$E/config AWS_CA_BUNDLE=$E/ca.pem AWS_EC2_METADATA_DISABLED=true \
+  AWS_DISABLE_HOST_PREFIX_INJECTION=true AWS_REGION=us-east-1 AWS_DEFAULT_REGION=us-east-1
+aws sts get-caller-identity   # must show account 000000000000
+python main.py --regions us-east-1 --services s3,iam,sqs --resume 0
+```
+
+Check that `get-caller-identity` shows `000000000000` before you scan: then no call can
+reach a real account.
 
 Write a flag -> fix -> re-run test with `assertFlagFixCycle()` (see
 `tests/emulator/test_emu_s3_template.py`). Account-wide checks use the `emu_fresh` fixture.
@@ -161,15 +213,22 @@ runs `main.py`, and checks `output.zip` has an `index.html`.
 
 ```bash
 # Pick a free port first; the script REUSES any emulator already on that port.
-ss -ltn | grep -q ':9311 ' && echo "port busy"
+PORT=9311
+python3 -c "import socket,sys; s=socket.socket(); sys.exit(s.connect_ex(('127.0.0.1',$PORT))==0)" || echo "port busy"
 export TMPDIR=<your scratch dir>
-EMU_PORT=9311 E2E_SERVICES=fast AWS_EMULATOR_BIN=<path>/aws-emulator scripts/e2e-emulator.sh
+EMU_PORT=$PORT E2E_SERVICES=fast AWS_EMULATOR_BIN=<path>/aws-emulator scripts/e2e-emulator.sh
 ```
 
+- The script starts the emulator itself from `AWS_EMULATOR_BIN` when none runs on the port.
+  Get the binary as in "AWS Emulator tests".
 - `E2E_SERVICES`: `full` (default), `fast` (pull requests), or a comma list from `FULL_SERVICES`.
 - Logs and `summary.txt` go to `$E2E_LOG_DIR`, default `$TMPDIR/ssv2-e2e-<port>`.
 - Run one e2e at a time per clone. Seeds write ID files next to themselves and the scan
   writes `output.zip`, `__fork/` and `adminlte/aws/` in the repo root.
+- Before you commit, undo what the run left: `git checkout -- services/ec2/simulation/simulation.log`
+  (a tracked file the ec2 seed appends to), then delete the untracked `created_resources_*.txt`,
+  `resources.env` and `.last_test_timestamp` files under `services/*/simulation/`, and
+  `usecases/wa-summarizer/wafr_report/`. `git status` must show only your change.
 - Pin `botocore==1.44.16` and `boto3==1.44.16` for e2e. botocore 1.44.17 sends Athena as
   rest-json and the pinned emulator only accepts awsJson; the script fails on
   `SerializationException`.
@@ -179,6 +238,18 @@ EMU_PORT=9311 E2E_SERVICES=fast AWS_EMULATOR_BIN=<path>/aws-emulator scripts/e2e
 `services/<svc>/simulation/create_test_resources.sh` makes real, deliberately insecure
 resources. Use a dedicated test account. Always run `cleanup_test_resources.sh` right after.
 Prefix resources with `test-` or `ss-test-`. Document cost in the simulation `README.md`.
+
+Rules for seed scripts:
+
+- After you create an IAM role, wait 10-15 seconds (`sleep 15`) before a resource uses it.
+  IAM is eventually consistent; the next call fails with an invalid-role error otherwise.
+- A seed must work when its resources already exist (a rerun after a failed run): check
+  first, or treat "already exists" as success.
+- `cleanup_test_resources.sh` removes everything the seed made, IAM roles and policies too.
+- The simulation `README.md` lists each resource and the check it should trigger.
+- Seeds that run on the emulator (`scripts/e2e-emulator.sh`) take the region from
+  `AWS_REGION` (no hard-coded region) and write scratch files under `$SEED_TMPDIR`, not
+  `/tmp`. See `services/sns/simulation/create_test_resources.sh` for both.
 
 ### Cloudscape UI (CI: `vitest`)
 

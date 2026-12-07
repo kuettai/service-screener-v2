@@ -15,17 +15,25 @@ Tenet: minimal setup, and AWS read APIs only. It never changes your resources.
 Two small writes are by design:
 
 - Each run creates an empty CloudFormation stack named `ssv2-<id>` as an audit marker
-  (`utils/CfnTrail.py`). It holds no resources. `--ztestmode 1` skips it.
-- `--crossAccounts 1` may switch the IAM STS token version to v2 while it assumes roles,
-  then switches it back (`utils/CrossAccountsValidator.py`).
+  (`utils/CfnTrail.py`). It holds no resources. `--ztestmode 1` skips it. The tool does
+  not delete it (the delete call in `main.py` is commented out), so one stack stays per
+  run. See Clean up.
+- `--crossAccounts 1` with `--regions ALL` or an opt-in region (one outside the 17 default
+  regions) switches the IAM STS token version to v2 while it assumes roles, then switches
+  it back (`utils/CrossAccountsValidator.py`). With default regions it logs
+  `Default region(s) detected, no need to change` and changes nothing.
 
 ## Prerequisites
 
 - Python 3.9 to 3.14. CI tests 3.13 and 3.14. Use one of those two if you can.
 - `boto3>=1.44.16` (from `requirements.txt`). Older botocore drops fields some checks need.
-- Node.js and npm, only to build the Cloudscape UI for `--beta 1`.
+- Node.js 20.19+ or 22.12+ and npm, only for the Cloudscape UI (`--beta 1`). If
+  `cloudscape-ui/dist/` is missing, `--beta 1` runs `npm install` and the build itself.
 - An IAM identity with the AWS managed policy `ReadOnlyAccess`, plus
-  `cloudformation:CreateStack` and `cloudformation:DeleteStack` on `ssv2-*` stacks.
+  `cloudformation:CreateStack` on `ssv2-*` stacks. The tool does not call
+  `cloudformation:DeleteStack` today; you need it only to clean up the marker stacks.
+- No AWS account? Run it on the local AWS Emulator: see "AWS Emulator tests" in
+  [docs/dev-agents.md](docs/dev-agents.md#aws-emulator-tests).
 - For `--crossAccounts 1`: `iam:SetSecurityTokenServicePreferences` and `sts:AssumeRole`
   on the target roles. See [usecases/crossAccounts/AGENTS.md](usecases/crossAccounts/AGENTS.md).
 
@@ -94,14 +102,31 @@ Boolean flags take `1`, `true` or `yes` (see `CLI_TRUE_KEYWORD_ARRAY` in `consta
 
 | Path | What |
 |---|---|
-| `output.zip` | The whole report. Unzip it and open `index.html`. |
+| `output.zip` | The whole report. Unzip it and open `aws/<account-id>/index.html`. |
 | `adminlte/aws/<account-id>/index.html` | Report entry page. With `--beta 1`, `index-legacy.html` is the old UI. |
-| `adminlte/aws/<account-id>/api-full.json`, `api-raw.json` | Findings as JSON. |
-| `adminlte/aws/<account-id>/all.csv` | Every finding as CSV. |
+| `adminlte/aws/<account-id>/api-full.json` | Findings, summaries and framework data as JSON. |
+| `adminlte/aws/<account-id>/api-raw.json` | Every check result per resource, passes included. Frameworks such as `WAFS2027` read it. |
+| `adminlte/aws/<account-id>/all.csv` | One line per scanned resource: `region;driver;name;status`. Status is `-1` if any check failed, else `1`. Not one line per finding. |
 | `adminlte/aws/<account-id>/workItem.xlsx` | Findings as a spreadsheet. |
 | `logs/ssv2-<timestamp>.log` | Full console log of the run. |
 
 A good run ends with `Pages generated, download output.zip to view`.
+
+## Clean up
+
+Each run leaves an empty `ssv2-<id>` stack in the first region of `--regions`
+(`us-east-1` for `ALL`). Delete them when the user is done (needs
+`cloudformation:DeleteStack`):
+
+```bash
+aws cloudformation list-stacks --region <region> --stack-status-filter CREATE_COMPLETE \
+  --query "StackSummaries[?starts_with(StackName, 'ssv2-')].[StackName,TemplateDescription]" --output text
+aws cloudformation delete-stack --region <region> --stack-name ssv2-<id>
+```
+
+Delete only stacks whose description starts with `[aws-gh-ss-v2] Service Screener V2`. Then
+remove local output the user no longer needs: `output.zip`, `adminlte/aws/<account-id>/`,
+`__fork/`, `logs/`, `usecases/wa-summarizer/wafr_report/`.
 
 ## Other uses
 
@@ -125,7 +150,9 @@ python main.py --regions us-east-1 --services s3 --suppress_file ./suppressions.
 1. Use read-only credentials. Never use admin or write credentials when read-only will do.
 2. Run `aws sts get-caller-identity` and confirm the account with the user before a scan.
 3. Never commit `output.zip`, `adminlte/aws/<account-id>/`, `__fork/`, `logs/`,
-   `crossAccounts.json` or any credential. `.gitignore` covers most of these; check `git status`.
+   `usecases/wa-summarizer/wafr_report/`, `crossAccounts.json` or any credential.
+   `.gitignore` covers most of these, not `wafr_report/` (every scan writes a PDF with
+   account data there); check `git status`.
 4. The report holds account IDs, resource names and findings. Keep it local.
    Do not upload it to a public bucket, website or gist.
 5. Do not run a remediation the report suggests unless the user asks for that exact change.

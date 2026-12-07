@@ -59,7 +59,9 @@ python scripts/organizationAccountsInit.py
 ```
 
 An agent should write the same file without prompts. This makes the shape the script makes:
-every ACTIVE account except the current one.
+every ACTIVE account except the current one. With the second role option
+(`OrganizationAccountAccessRole`), set `ROLE_NAME=OrganizationAccountAccessRole` and leave
+`SSV2_EXTERNAL_ID` unset.
 
 ```bash
 ROLE_NAME=ServiceScreenerAssumeRole python - <<'EOF'
@@ -101,6 +103,7 @@ Every row should say `SUCCEEDED`. In the scan log, each account prints
 
 ```bash
 rm -f crossAccounts.json
+export ROOT_OU=$(aws organizations list-roots --query 'Roots[0].Id' --output text)
 aws cloudformation delete-stack-instances --stack-set-name screener-cross-account-role \
   --deployment-targets OrganizationalUnitIds="$ROOT_OU" --regions us-east-1 --no-retain-stacks
 # Wait until list-stack-instances returns nothing, then:

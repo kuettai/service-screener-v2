@@ -99,7 +99,8 @@ Expect `arn:aws:sts::222233334444:assumed-role/ServiceScreenerAssumeRole/ssv2-ch
 
 During the scan, the log shows one line per account: `[✔] 222233334444, assume_role passed`.
 After it, `adminlte/aws/` has one folder per account ID, and `output.zip` exists.
-On failure the log shows `Cross Account Roles failed` and the scan stops.
+On failure the log shows `Cross Account Roles failed` and the scan stops. The exit code is
+still 0, so check the log for that line instead of `$?`.
 
 ## Clean up
 

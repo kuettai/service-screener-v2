@@ -69,6 +69,9 @@ Tools (14): `list_rules`, `get_rule_detail`, `list_supported_services`,
 
 - Always pass `regions` to `run_scan`. Without it `main.py` prompts for regions, and the
   scan runs as a child process with no way to answer.
+- `run_scan` does not pass `--resume 0`. If an earlier scan was cut short, `main.py` asks
+  `Resume from where it left off?` and the child cannot answer. Remove `__fork/checkpoint`
+  first in that case.
 - `run_scan` returns at once. Poll `get_scan_status` until it is done.
 - Results are read from `adminlte/aws/<account-id>/api-full.json` and cached in `.mcp_cache/`.
 
@@ -96,7 +99,9 @@ python /tmp/ssv2-mcp-check.py
 ```
 
 Expect `tools: 14`, then JSON with `"total": 14` and a `frameworks` list that starts with
-`"AAIL"`. `"total": 0` means the link from step 2 is missing.
+`"AAIL"`. The list also counts `helper`, which is a shared folder, not a framework (13 real
+frameworks). `McpError: Connection closed` means the link from step 2 is missing (there is
+no `mcp_server/server.py` at the repo root).
 
 ## Clean up
 
@@ -118,7 +123,8 @@ The server is free. A scan costs the same as a normal run: under $0.01 in most a
 
 - stdio only. It opens no network port. Do not wrap it in an HTTP bridge on a public address.
 - Give it read-only credentials. `run_scan` is the one tool that is not read-only: it runs a
-  scan, which creates and deletes the empty `ssv2-*` CloudFormation marker stack.
+  scan, which creates the empty `ssv2-*` CloudFormation marker stack. The stack stays after
+  the scan; see Clean up in the root `AGENTS.md`.
 - One account only: the account of the credentials it inherits. Check it with
   `aws sts get-caller-identity` before the first `run_scan`.
 - Findings name real resources. Do not paste them into public places.

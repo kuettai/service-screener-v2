@@ -39,7 +39,8 @@ aws ec2 describe-vpc-block-public-access-options --region "$AWS_REGION" \
   Lambda, Batch, EventBridge Scheduler, SNS, ECR, CodeBuild, Step Functions and a VPC. The
   README lists the actions.
 - Python 3.12+, `pip`, Node.js with the AWS CDK CLI (`npm install -g aws-cdk`), AWS CLI v2,
-  `git`. CloudShell has all of them. Docker is not needed.
+  `git`. CloudShell has all of them except, on some images, Python 3.12: check
+  `python3 --version` and install 3.12 if it is older. Docker is not needed.
 - A clone of this repo whose `HEAD` commit is on public GitHub. CodeBuild clones that commit.
 - A `CDKToolkit` bootstrap stack in the target region, or rights to make one.
 
@@ -65,11 +66,13 @@ Read by `deploy.sh` (the first schedule config): <!-- verify after real deploy -
 | `EMAIL_LIST` | yes | `ops@example.com` | Comma list. |
 | `SERVICES` | must be set, may be empty | `ec2,rds` | Empty = all services. |
 | `REGIONS` | must be set | `ap-southeast-1,us-east-1` or `ALL` | |
-| `FREQUENCY` | must be set | `cron(30 0 ? * SUN *)` | EventBridge cron, UTC. |
+| `FREQUENCY` | must be set | `cron(30 0 ? * 1 *)` | EventBridge cron, UTC. Day of week as a number, 1 = Sunday: `deploy.sh` refuses day names such as `SUN`. |
 | `CROSSACCOUNTS` | yes (may be empty) | `'{"general": {...}, "accountLists": {...}}'` | Same shape as `crossAccounts.json`. |
 
 `deploy.sh` checks `SERVICES` against `aws service-quotas list-services` codes and
-`REGIONS` against `aws ec2 describe-regions`.
+`REGIONS` against `aws ec2 describe-regions`. A Service Screener name with no Service
+Quotas code of the same word is refused. Not tested against real Service Quotas codes;
+check a refused name with that command.
 
 ## Steps
 
