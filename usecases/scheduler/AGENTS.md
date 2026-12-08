@@ -37,8 +37,9 @@ aws ec2 describe-vpc-block-public-access-options --region "$AWS_REGION" \
 - NAT mode: the stack adds 2 private subnets, 1 NAT gateway and a free S3 gateway endpoint.
   The task gets no public IP. The NAT gateway costs about $36 a month all month (see Cost).
   Ask the user before you turn it on. With `SSV2_NETWORK=nat`, `cdk synth` and
-  `cdk deploy` stop with a `ValueError` that states the cost, until
-  `SSV2_CONFIRM_NAT_COST=yes` is set or `-c confirmNatCost=true` is passed. Set that only
+  `cdk deploy` stop with an error that states the cost, until
+  `SSV2_CONFIRM_NAT_COST=yes` is set or `-c confirmNatCost=true` is passed (`cdk destroy`
+  does not need it). Set that only
   after the user said yes to the cost. `deploy.sh` runs after `cdk deploy` has made the NAT
   gateway, so it only prints the cost as a reminder.
 - `block-bidirectional` blocks NAT gateway traffic too, so NAT mode fails there. Use your
@@ -263,7 +264,10 @@ cdk destroy --force
 ```
 
    `cdk destroy` synthesizes the app first, so keep `BUCKET_NAME` set and the network
-   variables valid (for example, `VPC_ID` alone fails). The NAT gateway, its Elastic IP and
+   variables valid (for example, `VPC_ID` alone fails). The NAT cost confirmation is not
+   needed: with `SSV2_NETWORK=nat` and no `SSV2_CONFIRM_NAT_COST`, `cdk destroy` still runs,
+   because the cost gate is an error annotation that only synth, deploy and diff check.
+   The NAT gateway, its Elastic IP and
    the VPC are part of the stack and go with it. `cdk destroy` has not been run in a real
    account yet, so always check step 4.
 

@@ -469,12 +469,16 @@ class ServiceScreenerAutomationStack(Stack):
             vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=0, subnet_configuration=[public])
             return vpc, ec2.SubnetSelection(subnet_type=ec2.SubnetType.PUBLIC), True, ""
         # The NAT gateway is created here by cdk deploy (deploy.sh runs later), so the user
-        # confirms the cost here: synth and deploy stop until they do.
+        # confirms the cost here. An error annotation, not an exception: the CDK CLI stops
+        # synth, deploy and diff on error annotations, but stack deletion does not check them,
+        # so removing the stack (which stops the charge) is never blocked by this gate.
         if not natCostConfirmed(self.node):
-            raise ValueError(NAT_COST + " To accept this cost, set SSV2_CONFIRM_NAT_COST=yes "
-                "or pass -c confirmNatCost=true to cdk synth / cdk deploy. To avoid it, unset "
-                "SSV2_NETWORK (default public mode) or use SUBNET_IDS.")
-        Annotations.of(self).add_warning_v2("ssv2:natCost", NAT_COST)
+            Annotations.of(self).add_error(NAT_COST + " To accept this cost, set "
+                "SSV2_CONFIRM_NAT_COST=yes or pass -c confirmNatCost=true to cdk synth / cdk "
+                "deploy. To avoid it, unset SSV2_NETWORK (default public mode) or use "
+                "SUBNET_IDS. Deleting the stack needs neither.")
+        else:
+            Annotations.of(self).add_warning_v2("ssv2:natCost", NAT_COST)
         # nat: the public subnets ("Public" keeps their CIDRs, so a public stack updates in place)
         # only hold the NAT gateway. One NAT, not one per AZ: a scan can wait for a retry.
         vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=1, subnet_configuration=[

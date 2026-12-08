@@ -4,6 +4,7 @@ Needs aws-cdk-lib (usecases/scheduler/src/infra/requirements.txt); skipped witho
 except when SSV2_REQUIRE_IAC_TESTS is set (CI), where a missing dependency fails.
 """
 import os
+import re
 import sys
 
 import pytest
@@ -200,27 +201,60 @@ def test_job_queue_uses_the_compute_environment(monkeypatch, env):
     assert refs == [{'Fn::GetAtt': [_ce_id(tpl), 'ComputeEnvironmentArn']}] or refs == [{'Ref': _ce_id(tpl)}]
 
 
+NAT_COST_RE = 'NAT mode .*costs about \\$36/month'
+
+
 def _nat_cost_warnings(monkeypatch, context=None, **env):
     stack = _stack(monkeypatch, context=context, **env)
     return assertions.Annotations.from_stack(stack).find_warning(
-        '*', assertions.Match.string_like_regexp('NAT mode .*costs about \\$36/month'))
+        '*', assertions.Match.string_like_regexp(NAT_COST_RE))
 
 
-# cdk deploy creates the NAT gateway before deploy.sh runs, so the cost is confirmed at synth
-@pytest.mark.parametrize('env', [{'SSV2_NETWORK': 'nat'}, {'SSV2_NETWORK': ' NAT '},
-                                 {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': 'YES'},
-                                 {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': 'y'},
-                                 {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': '1'},
-                                 {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': ''}])
+def _nat_cost_errors(stack):
+    return assertions.Annotations.from_stack(stack).find_error(
+        '*', assertions.Match.string_like_regexp(NAT_COST_RE))
+
+
+# cdk deploy creates the NAT gateway before deploy.sh runs, so the cost is confirmed at synth.
+# The gate is an error annotation: the CDK CLI stops synth/deploy/diff on it, while stack
+# deletion does not check annotations, so teardown (which stops the charge) still works.
+UNCONFIRMED = [{'SSV2_NETWORK': 'nat'}, {'SSV2_NETWORK': ' NAT '},
+               {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': 'YES'},
+               {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': 'y'},
+               {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': '1'},
+               {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': ''}]
+
+
+@pytest.mark.parametrize('env', UNCONFIRMED)
 def test_synth_nat_stops_until_cost_confirmed(monkeypatch, env):
-    with pytest.raises(ValueError, match=r'costs about \$36/month.*SSV2_CONFIRM_NAT_COST=yes.*confirmNatCost=true'):
-        _stack(monkeypatch, **env)
+    stack = _stack(monkeypatch, **env)
+    (err,) = _nat_cost_errors(stack)
+    assert re.search(r'SSV2_CONFIRM_NAT_COST=yes.*confirmNatCost=true.*Deleting the stack needs neither',
+                     err.entry.data)
+    assert _nat_cost_warnings(monkeypatch, **env) == []
+
+
+@pytest.mark.parametrize('env', UNCONFIRMED)
+def test_synth_nat_unconfirmed_still_assembles_for_teardown(monkeypatch, env):
+    # Stack deletion synthesizes the app too. It must get a cloud assembly (no exception),
+    # with the gate only as an error message, which deletion does not check.
+    monkeypatch.setenv('BUCKET_NAME', 'unit-test-bucket')
+    monkeypatch.setenv('SSV2_REF', SHA)
+    for k in NET_VARS:
+        monkeypatch.delenv(k, raising=False)
+    for k, v in env.items():
+        monkeypatch.setenv(k, v)
+    app = cdk.App()
+    ssa.ServiceScreenerAutomationStack(app, 'T', env=cdk.Environment(account='111122223333', region='us-east-1'))
+    art = app.synth().get_stack_by_name('T')
+    assert art.template['Resources']
+    errors = [m for m in art.messages if str(m.level).lower().endswith('error')]
+    assert len(errors) == 1 and 'SSV2_CONFIRM_NAT_COST=yes' in str(errors[0].entry.data)
 
 
 @pytest.mark.parametrize('context', [{'confirmNatCost': 'false'}, {'confirmNatCost': 'yes'}])
 def test_synth_nat_context_needs_true(monkeypatch, context):
-    with pytest.raises(ValueError, match='confirmNatCost=true'):
-        _stack(monkeypatch, context=context, SSV2_NETWORK='nat')
+    assert len(_nat_cost_errors(_stack(monkeypatch, context=context, SSV2_NETWORK='nat'))) == 1
 
 
 @pytest.mark.parametrize('context,env', [
@@ -230,6 +264,7 @@ def test_synth_nat_context_needs_true(monkeypatch, context):
 ])
 def test_synth_nat_confirmed_warns_cost(monkeypatch, context, env):
     assert len(_nat_cost_warnings(monkeypatch, context=context, **env)) == 1
+    assert _nat_cost_errors(_stack(monkeypatch, context=context, **env)) == []
 
 
 @pytest.mark.parametrize('env', [{}, {'SSV2_NETWORK': 'public'}, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])

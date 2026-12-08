@@ -275,7 +275,7 @@ The configuration setup is to be done in DynamoDB, a table called: <TODO>
 
 First delete every configuration item from the DynamoDB table. Each delete makes the ConfigUpdater Lambda remove that configuration's EventBridge schedule and its `Screener-<name>` SNS topic. Those are not part of the stack, so deleting the stack does not remove them.
 
-Then run `cdk destroy`. These resources are kept on purpose, so you do not lose scan history by accident. Delete them yourself when you no longer need them:
+Then run `cdk destroy`. It works in every network mode: with `SSV2_NETWORK=nat` still set, you do not need `SSV2_CONFIRM_NAT_COST`, because the NAT cost check only stops `cdk synth`, `cdk deploy` and `cdk diff`. These resources are kept on purpose, so you do not lose scan history by accident. Delete them yourself when you no longer need them:
 
 | Resource | Why it is kept | How to delete |
 |---|---|---|
