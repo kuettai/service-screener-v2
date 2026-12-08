@@ -113,14 +113,14 @@ B needs no local tools beyond what this guide already uses and keeps users on cu
 ## Network
 
 > [!WARNING]
-> **Cost:** NAT mode costs about **$36/month** (us-east-1) whatever the scan schedule, because the NAT gateway and its public IPv4 address bill every hour. That is about 85 times the default mode with 5 weekly configs ($0.42/month). Use NAT mode only if VPC Block Public Access needs it. `cdk synth` and `cdk deploy` print this as a warning in NAT mode, and `deploy.sh` asks before it adds a config (see [Costs](#costs)).
+> **Cost:** NAT mode costs about **$36/month** (us-east-1) whatever the scan schedule, because the NAT gateway and its public IPv4 address bill every hour. That is about 85 times the default mode with 5 weekly configs ($0.42/month). Use NAT mode only if VPC Block Public Access needs it. In NAT mode, `cdk synth` and `cdk deploy` stop with this cost until you accept it with `SSV2_CONFIRM_NAT_COST=yes` or `-c confirmNatCost=true`, because `cdk deploy` is what creates the NAT gateway (see [Costs](#costs)).
 
 The scan task must reach Amazon ECR (to pull the image), Amazon S3 and the AWS APIs it scans. Choose how with these variables, read by `cdk deploy`:
 
 | Mode | Set | What the stack creates | Task public IP | Extra cost |
 |---|---|---|---|---|
 | Public (default) | nothing | VPC with 2 public subnets, no NAT | Yes | None |
-| NAT | `SSV2_NETWORK=nat` | VPC with 2 public subnets (for the NAT only), 2 private subnets, 1 NAT gateway, a free S3 gateway endpoint | No | About $32/month for the NAT gateway in us-east-1, plus $0.045 per GB it processes (S3 traffic skips it), plus about $3.60/month for its public IPv4 address |
+| NAT | `SSV2_NETWORK=nat` and `SSV2_CONFIRM_NAT_COST=yes` | VPC with 2 public subnets (for the NAT only), 2 private subnets, 1 NAT gateway, a free S3 gateway endpoint | No | About $32/month for the NAT gateway in us-east-1, plus $0.045 per GB it processes (S3 traffic skips it), plus about $3.60/month for its public IPv4 address |
 | Your subnets | `SUBNET_IDS=subnet-a,subnet-b` and `VPC_ID=vpc-...` | No VPC, subnets or NAT; only the task security group in your VPC | No | Whatever your network already costs |
 
 When to use each:
@@ -128,7 +128,7 @@ When to use each:
 - NAT: the account turns on VPC BPA in ingress-only mode (`block-ingress`), or tasks must not have public IPs. The cost runs all month, not only during scans. In bidirectional mode (`block-bidirectional`) BPA blocks NAT gateway traffic too, so this mode alone does not work there; use your own subnets whose internet route is allowed (for example through a central egress VPC that is excluded from BPA).
 - Your subnets: you already have private subnets with a route to the internet (NAT gateway, Transit Gateway or a central egress VPC). The subnets must be in `VPC_ID`. The stack does not check their routes; if they cannot reach ECR, the job fails as described in [Troubleshooting](#scan-job-fails-with-resourceinitializationerror).
 
-`cdk deploy` stops with an error if `SSV2_NETWORK` is not `public` or `nat`, if you set both `SSV2_NETWORK` and `SUBNET_IDS`, if `SUBNET_IDS` has no valid `subnet-` IDs, or if `SUBNET_IDS` and `VPC_ID` are not set together.
+`cdk deploy` stops with an error if `SSV2_NETWORK` is `nat` and the NAT cost is not accepted (`SSV2_CONFIRM_NAT_COST=yes` or `-c confirmNatCost=true`; only these exact values count), if `SSV2_NETWORK` is not `public` or `nat`, if you set both `SSV2_NETWORK` and `SUBNET_IDS`, if `SUBNET_IDS` has no valid `subnet-` IDs, or if `SUBNET_IDS` and `VPC_ID` are not set together.
 
 ### Upgrade note: network
 
@@ -244,6 +244,11 @@ cdk synth
 ## If there is a CDK CLI incompatibility error, update your CDK
 sudo npm install -g aws-cdk@latest
 
+## NAT mode only (SSV2_NETWORK=nat): cdk synth and cdk deploy stop with the NAT cost
+## (about $36/month in us-east-1, see Costs) until you accept it. Accept it with one of:
+# export SSV2_CONFIRM_NAT_COST=yes
+# cdk deploy -c confirmNatCost=true
+
 ## Deploy the architecture
 cdk bootstrap
 cdk deploy
@@ -252,9 +257,7 @@ cdk deploy
 ## After CDK deploy finish, run the following commands to insert the first configuration to dynamodb
 chmod +x ./deploy.sh
 ./deploy.sh
-## With SSV2_NETWORK=nat, deploy.sh prints the NAT cost and asks "Continue? (y/N)".
-## Only y or Y goes on. In a script, CI or pipe (no terminal) it stops unless you set:
-# export SSV2_CONFIRM_NAT_COST=yes
+## In NAT mode, deploy.sh prints the NAT cost again as a reminder.
 ```
 
 After the item has been inserted into DynamoDB, an EventBridge Scheduler and SNS topic will be created. Check the email you exported as environment variable previously and confirm the subscription. This email will receive the updates whenever Service Screener runs.
@@ -311,7 +314,7 @@ The task cannot reach ECR. In the default public mode this almost always means t
 ```
 aws ec2 describe-vpc-block-public-access-options --query VpcBlockPublicAccessOptions.InternetGatewayBlockMode
 ```
-`block-ingress` or `block-bidirectional` blocks the task's direct internet route. Do not turn BPA off for this. With `block-ingress`, redeploy with `SSV2_NETWORK=nat`. With `block-bidirectional`, NAT gateway traffic is blocked as well, so redeploy with `SUBNET_IDS` and `VPC_ID` for private subnets whose internet route BPA allows (see [Network](#network)). With your own subnets, check their route to a NAT or Transit Gateway.
+`block-ingress` or `block-bidirectional` blocks the task's direct internet route. Do not turn BPA off for this. With `block-ingress`, redeploy with `SSV2_NETWORK=nat` and `SSV2_CONFIRM_NAT_COST=yes` (about $36/month, see [Costs](#costs)). With `block-bidirectional`, NAT gateway traffic is blocked as well, so redeploy with `SUBNET_IDS` and `VPC_ID` for private subnets whose internet route BPA allows (see [Network](#network)). With your own subnets, check their route to a NAT or Transit Gateway.
 
 ### Invalid Cron
 1. Check logs in cloudwatch in the configUpdater lambda to identify error

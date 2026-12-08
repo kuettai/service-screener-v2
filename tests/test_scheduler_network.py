@@ -26,7 +26,9 @@ SHA = '0123456789abcdef0123456789abcdef01234567'
 SUB_A = 'subnet-0123456789abcdef0'
 SUB_B = 'subnet-0123456789abcdef1'
 VPC = 'vpc-0123456789abcdef0'
-NET_VARS = ('SSV2_NETWORK', 'SUBNET_IDS', 'VPC_ID')
+NET_VARS = ('SSV2_NETWORK', 'SUBNET_IDS', 'VPC_ID', 'SSV2_CONFIRM_NAT_COST')
+# NAT mode with the cost accepted (synth stops without it)
+NAT = {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': 'yes'}
 
 
 def _clear(monkeypatch):
@@ -34,15 +36,19 @@ def _clear(monkeypatch):
         monkeypatch.delenv(k, raising=False)
 
 
-def _template(monkeypatch, **env):
+def _stack(monkeypatch, context=None, **env):
     monkeypatch.setenv('BUCKET_NAME', 'unit-test-bucket')
     for k in ('SCREENER_IMAGE', 'CROSS_ACCOUNT_ROLE_NAMES', 'SSV2_REPO') + NET_VARS:
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv('SSV2_REF', SHA)
     for k, v in env.items():
         monkeypatch.setenv(k, v)
-    stack = ssa.ServiceScreenerAutomationStack(cdk.App(), 'T', env=cdk.Environment(account='111122223333', region='us-east-1'))
-    return assertions.Template.from_stack(stack).to_json()
+    return ssa.ServiceScreenerAutomationStack(cdk.App(context=context), 'T',
+                                              env=cdk.Environment(account='111122223333', region='us-east-1'))
+
+
+def _template(monkeypatch, **env):
+    return assertions.Template.from_stack(_stack(monkeypatch, **env)).to_json()
 
 
 def _of_type(tpl, typ):
@@ -124,7 +130,7 @@ def test_synth_public_default_unchanged(monkeypatch):
 
 
 def test_synth_nat(monkeypatch):
-    tpl = _template(monkeypatch, SSV2_NETWORK='nat')
+    tpl = _template(monkeypatch, **NAT)
     assert len(_of_type(tpl, 'AWS::EC2::NatGateway')) == 1
     assert len(_of_type(tpl, 'AWS::EC2::EIP')) == 1
     private = _subnet_ids_by_kind(tpl, 'Private')
@@ -152,7 +158,7 @@ def test_synth_nat_keeps_public_subnet_cidrs(monkeypatch):
     def cidrs(tpl):
         return {k: r['Properties']['CidrBlock'] for k, r in tpl['Resources'].items()
                 if r['Type'] == 'AWS::EC2::Subnet' and k.startswith('VPCPublic')}
-    assert cidrs(_template(monkeypatch)) == cidrs(_template(monkeypatch, SSV2_NETWORK='nat'))
+    assert cidrs(_template(monkeypatch)) == cidrs(_template(monkeypatch, **NAT))
 
 
 def test_synth_own_subnets(monkeypatch):
@@ -175,7 +181,7 @@ def test_compute_environment_replaced_on_network_change(monkeypatch):
     # Batch refuses a CloudFormation in-place update of a Fargate compute environment's
     # subnets, so each network gets its own logical ID. Public keeps the original ID.
     public = _ce_id(_template(monkeypatch))
-    nat = _ce_id(_template(monkeypatch, SSV2_NETWORK='nat'))
+    nat = _ce_id(_template(monkeypatch, **NAT))
     own = _ce_id(_template(monkeypatch, SUBNET_IDS=SUB_A, VPC_ID=VPC))
     own2 = _ce_id(_template(monkeypatch, SUBNET_IDS=SUB_A + ',' + SUB_B, VPC_ID=VPC))
     own_again = _ce_id(_template(monkeypatch, SUBNET_IDS=SUB_A, VPC_ID=VPC))
@@ -186,7 +192,7 @@ def test_compute_environment_replaced_on_network_change(monkeypatch):
     assert own == own_again
 
 
-@pytest.mark.parametrize('env', [{}, {'SSV2_NETWORK': 'nat'}, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
+@pytest.mark.parametrize('env', [{}, NAT, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
 def test_job_queue_uses_the_compute_environment(monkeypatch, env):
     tpl = _template(monkeypatch, **env)
     (q,) = _of_type(tpl, 'AWS::Batch::JobQueue')
@@ -194,24 +200,45 @@ def test_job_queue_uses_the_compute_environment(monkeypatch, env):
     assert refs == [{'Fn::GetAtt': [_ce_id(tpl), 'ComputeEnvironmentArn']}] or refs == [{'Ref': _ce_id(tpl)}]
 
 
-def _nat_cost_warnings(monkeypatch, **env):
-    _template(monkeypatch, **env)  # sets the env
-    stack = ssa.ServiceScreenerAutomationStack(cdk.App(), 'W', env=cdk.Environment(account='111122223333', region='us-east-1'))
+def _nat_cost_warnings(monkeypatch, context=None, **env):
+    stack = _stack(monkeypatch, context=context, **env)
     return assertions.Annotations.from_stack(stack).find_warning(
         '*', assertions.Match.string_like_regexp('NAT mode .*costs about \\$36/month'))
 
 
-def test_synth_nat_warns_cost(monkeypatch):
-    # cdk deploy creates the NAT gateway, so the cost must show there, not only in deploy.sh
-    assert len(_nat_cost_warnings(monkeypatch, SSV2_NETWORK='nat')) == 1
+# cdk deploy creates the NAT gateway before deploy.sh runs, so the cost is confirmed at synth
+@pytest.mark.parametrize('env', [{'SSV2_NETWORK': 'nat'}, {'SSV2_NETWORK': ' NAT '},
+                                 {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': 'YES'},
+                                 {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': 'y'},
+                                 {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': '1'},
+                                 {'SSV2_NETWORK': 'nat', 'SSV2_CONFIRM_NAT_COST': ''}])
+def test_synth_nat_stops_until_cost_confirmed(monkeypatch, env):
+    with pytest.raises(ValueError, match=r'costs about \$36/month.*SSV2_CONFIRM_NAT_COST=yes.*confirmNatCost=true'):
+        _stack(monkeypatch, **env)
 
 
-@pytest.mark.parametrize('env', [{}, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
-def test_synth_other_modes_no_cost_warning(monkeypatch, env):
+@pytest.mark.parametrize('context', [{'confirmNatCost': 'false'}, {'confirmNatCost': 'yes'}])
+def test_synth_nat_context_needs_true(monkeypatch, context):
+    with pytest.raises(ValueError, match='confirmNatCost=true'):
+        _stack(monkeypatch, context=context, SSV2_NETWORK='nat')
+
+
+@pytest.mark.parametrize('context,env', [
+    (None, NAT),
+    ({'confirmNatCost': 'true'}, {'SSV2_NETWORK': 'nat'}),  # cdk deploy -c confirmNatCost=true
+    ({'confirmNatCost': True}, {'SSV2_NETWORK': 'nat'}),    # cdk.json "confirmNatCost": true
+])
+def test_synth_nat_confirmed_warns_cost(monkeypatch, context, env):
+    assert len(_nat_cost_warnings(monkeypatch, context=context, **env)) == 1
+
+
+@pytest.mark.parametrize('env', [{}, {'SSV2_NETWORK': 'public'}, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
+def test_synth_other_modes_need_no_confirm(monkeypatch, env):
+    # No confirmation set: these modes have no NAT gateway, so they synth with no cost warning
     assert _nat_cost_warnings(monkeypatch, **env) == []
 
 
-@pytest.mark.parametrize('env', [{}, {'SSV2_NETWORK': 'nat'}, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
+@pytest.mark.parametrize('env', [{}, NAT, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
 def test_synth_no_ingress_any_mode(monkeypatch, env):
     tpl = _template(monkeypatch, **env)
     for sg in _of_type(tpl, 'AWS::EC2::SecurityGroup'):

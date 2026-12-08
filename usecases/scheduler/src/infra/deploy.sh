@@ -150,29 +150,16 @@ if [ -z "${SERVICES+x}" ] || [ -z "${REGIONS+x}" ] || [ -z "${FREQUENCY+x}" ]; t
     exit 1
 fi
 
-# NAT mode bills every hour, so confirm before adding a config. Read like the
-# stack does (trimmed, any case). Prices: us-east-1, 30-day month, see README "Costs".
+# NAT mode reminder. The cost is confirmed at cdk synth/deploy, which creates the NAT
+# gateway before this script runs (SSV2_CONFIRM_NAT_COST=yes or -c confirmNatCost=true).
+# Read like the stack does (trimmed, any case). Prices: us-east-1, 30-day month, see README "Costs".
 NETWORK_MODE=$(printf '%s' "${SSV2_NETWORK:-}" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')
 if [ "$NETWORK_MODE" = "nat" ]; then
-    echo "WARNING: NAT mode (SSV2_NETWORK=nat) costs about \$36/month in us-east-1:"
+    echo "Reminder: NAT mode (SSV2_NETWORK=nat) costs about \$36/month in us-east-1:"
     echo "  NAT gateway about \$32/month, its public IPv4 address about \$3.60/month,"
     echo "  plus \$0.045 per GB the NAT gateway processes (S3 traffic skips it)."
     echo "  This runs 24/7, not only during scans. Other regions can cost more."
-    echo "  The NAT gateway bills from cdk deploy on. To stop it, redeploy without SSV2_NETWORK."
-    if [ "${SSV2_CONFIRM_NAT_COST:-}" = "yes" ]; then
-        echo "SSV2_CONFIRM_NAT_COST=yes: continuing."
-    elif [ -t 0 ]; then
-        printf 'Continue? (y/N) '
-        confirm=""
-        read -r confirm || confirm=""
-        case "$confirm" in
-            y|Y) ;;
-            *) echo "Stopped. No changes made."; exit 1 ;;
-        esac
-    else
-        echo "Error: no terminal to confirm the NAT cost. Set SSV2_CONFIRM_NAT_COST=yes to continue. No changes made."
-        exit 1
-    fi
+    echo "  It bills from cdk deploy on. To stop it, unset SSV2_NETWORK and run cdk deploy again."
 fi
 
 SERVICES=$(normalize_list "$SERVICES")

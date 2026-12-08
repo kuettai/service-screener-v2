@@ -95,6 +95,20 @@ def screenerImage():
 SUBNET_ID = re.compile(r"subnet-[0-9a-f]{8,17}")
 VPC_ID = re.compile(r"vpc-[0-9a-f]{8,17}")
 
+# Prices: us-east-1, 30-day month, see README "Costs". Keep in step with README, AGENTS.md, deploy.sh.
+NAT_COST = ("NAT mode (SSV2_NETWORK=nat) costs about $36/month in us-east-1, 24/7 whatever "
+    "the scan schedule: NAT gateway about $32/month, its public IPv4 address about "
+    "$3.60/month, plus $0.045 per GB it processes (S3 traffic skips it). Use it only "
+    "if VPC Block Public Access needs it. See usecases/scheduler/README.md Costs.")
+
+
+def natCostConfirmed(node):
+    """True if the user accepted the NAT cost: SSV2_CONFIRM_NAT_COST=yes or -c confirmNatCost=true."""
+    if environ.get("SSV2_CONFIRM_NAT_COST", "") == "yes":
+        return True
+    return str(node.try_get_context("confirmNatCost")).lower() == "true"
+
+
 def networkMode():
     """Where the scan task runs, from SSV2_NETWORK, SUBNET_IDS and VPC_ID.
 
@@ -454,12 +468,13 @@ class ServiceScreenerAutomationStack(Stack):
             # Fails under VPC Block Public Access: the task cannot reach ECR (see README)
             vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=0, subnet_configuration=[public])
             return vpc, ec2.SubnetSelection(subnet_type=ec2.SubnetType.PUBLIC), True, ""
-        # cdk synth and cdk deploy print this; the NAT gateway is created here, not in deploy.sh
-        Annotations.of(self).add_warning_v2("ssv2:natCost",
-            "NAT mode (SSV2_NETWORK=nat) costs about $36/month in us-east-1, 24/7 whatever "
-            "the scan schedule: NAT gateway about $32/month, its public IPv4 address about "
-            "$3.60/month, plus $0.045 per GB it processes (S3 traffic skips it). Use it only "
-            "if VPC Block Public Access needs it. See usecases/scheduler/README.md Costs.")
+        # The NAT gateway is created here by cdk deploy (deploy.sh runs later), so the user
+        # confirms the cost here: synth and deploy stop until they do.
+        if not natCostConfirmed(self.node):
+            raise ValueError(NAT_COST + " To accept this cost, set SSV2_CONFIRM_NAT_COST=yes "
+                "or pass -c confirmNatCost=true to cdk synth / cdk deploy. To avoid it, unset "
+                "SSV2_NETWORK (default public mode) or use SUBNET_IDS.")
+        Annotations.of(self).add_warning_v2("ssv2:natCost", NAT_COST)
         # nat: the public subnets ("Public" keeps their CIDRs, so a public stack updates in place)
         # only hold the NAT gateway. One NAT, not one per AZ: a scan can wait for a retry.
         vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=1, subnet_configuration=[
