@@ -20,6 +20,7 @@ from aws_cdk import (
     custom_resources as cr,
     CustomResource,
     CfnOutput,
+    Annotations,
     Fn
 )
 from aws_solutions_constructs.aws_eventbridge_lambda import EventbridgeToLambda
@@ -453,6 +454,12 @@ class ServiceScreenerAutomationStack(Stack):
             # Fails under VPC Block Public Access: the task cannot reach ECR (see README)
             vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=0, subnet_configuration=[public])
             return vpc, ec2.SubnetSelection(subnet_type=ec2.SubnetType.PUBLIC), True, ""
+        # cdk synth and cdk deploy print this; the NAT gateway is created here, not in deploy.sh
+        Annotations.of(self).add_warning_v2("ssv2:natCost",
+            "NAT mode (SSV2_NETWORK=nat) costs about $36/month in us-east-1, 24/7 whatever "
+            "the scan schedule: NAT gateway about $32/month, its public IPv4 address about "
+            "$3.60/month, plus $0.045 per GB it processes (S3 traffic skips it). Use it only "
+            "if VPC Block Public Access needs it. See usecases/scheduler/README.md Costs.")
         # nat: the public subnets ("Public" keeps their CIDRs, so a public stack updates in place)
         # only hold the NAT gateway. One NAT, not one per AZ: a scan can wait for a retry.
         vpc = ec2.Vpc(self, "VPC", max_azs=2, nat_gateways=1, subnet_configuration=[

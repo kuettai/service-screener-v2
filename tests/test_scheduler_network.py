@@ -194,6 +194,23 @@ def test_job_queue_uses_the_compute_environment(monkeypatch, env):
     assert refs == [{'Fn::GetAtt': [_ce_id(tpl), 'ComputeEnvironmentArn']}] or refs == [{'Ref': _ce_id(tpl)}]
 
 
+def _nat_cost_warnings(monkeypatch, **env):
+    _template(monkeypatch, **env)  # sets the env
+    stack = ssa.ServiceScreenerAutomationStack(cdk.App(), 'W', env=cdk.Environment(account='111122223333', region='us-east-1'))
+    return assertions.Annotations.from_stack(stack).find_warning(
+        '*', assertions.Match.string_like_regexp('NAT mode .*costs about \\$36/month'))
+
+
+def test_synth_nat_warns_cost(monkeypatch):
+    # cdk deploy creates the NAT gateway, so the cost must show there, not only in deploy.sh
+    assert len(_nat_cost_warnings(monkeypatch, SSV2_NETWORK='nat')) == 1
+
+
+@pytest.mark.parametrize('env', [{}, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
+def test_synth_other_modes_no_cost_warning(monkeypatch, env):
+    assert _nat_cost_warnings(monkeypatch, **env) == []
+
+
 @pytest.mark.parametrize('env', [{}, {'SSV2_NETWORK': 'nat'}, {'SUBNET_IDS': SUB_A, 'VPC_ID': VPC}])
 def test_synth_no_ingress_any_mode(monkeypatch, env):
     tpl = _template(monkeypatch, **env)

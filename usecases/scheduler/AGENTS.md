@@ -35,8 +35,10 @@ aws ec2 describe-vpc-block-public-access-options --region "$AWS_REGION" \
 | `block-bidirectional` | Your subnets | `SUBNET_IDS=subnet-a,subnet-b` and `VPC_ID=vpc-...` |
 
 - NAT mode: the stack adds 2 private subnets, 1 NAT gateway and a free S3 gateway endpoint.
-  The task gets no public IP. The NAT gateway costs money all month (see Cost). Ask the user
-  before you turn it on.
+  The task gets no public IP. The NAT gateway costs about $36 a month all month (see Cost).
+  Ask the user before you turn it on. With `SSV2_NETWORK=nat`, `deploy.sh` prints the cost
+  and asks `Continue? (y/N)`; with no terminal it exits 1 unless
+  `SSV2_CONFIRM_NAT_COST=yes` is set. Set that only after the user said yes to the cost.
 - `block-bidirectional` blocks NAT gateway traffic too, so NAT mode fails there. Use your
   own private subnets whose internet route BPA allows, for example through a central egress
   VPC that is excluded from BPA. The stack makes no VPC, subnets or NAT in this mode, only
@@ -102,6 +104,7 @@ Read by `src/infra/deploy.sh` (the first schedule config):
 | `REGIONS` | must be set, may be empty | `ap-southeast-1,us-east-1` or `ALL` | Empty = `ALL`. Trimmed and de-duplicated. |
 | `FREQUENCY` | must be set | `cron(30 0 ? * 1 *)` | EventBridge cron, UTC. Day of week as a number, 1 = Sunday: `deploy.sh` refuses day names such as `SUN`. |
 | `CROSSACCOUNTS` | yes (may be empty) | `'{"general": {...}, "accountLists": {...}}'` | Same shape as `crossAccounts.json`. |
+| `SSV2_CONFIRM_NAT_COST` | only for NAT mode with no terminal | `yes` | With `SSV2_NETWORK=nat`, skips the `Continue? (y/N)` cost prompt. Only `yes` counts. |
 
 `deploy.sh` checks `SERVICES` against the screener's own list, the `--services` default in
 `utils/ArguParser.py` (read with `python3` at run time, so it follows that file), and
@@ -293,9 +296,12 @@ aws ec2 describe-nat-gateways --filter Name=state,Values=pending,available \
 
 - Default and `SUBNET_IDS` modes, idle: about $0.02 a month (ECR storage). No running
   tasks, DynamoDB on demand.
-- NAT mode adds, from the README (us-east-1): about $32 a month for the NAT gateway, plus
-  $0.045 per GB it processes (S3 traffic skips it through the endpoint), plus about $3.60 a
-  month for its public IPv4 address. It runs all month, not only during scans. Measured:
+- NAT mode adds about $36 a month, from the README (us-east-1, 30-day month): about $32 a
+  month for the NAT gateway ($0.045 an hour), plus $0.045 per GB it processes (S3 traffic
+  skips it through the endpoint), plus about $3.60 a month for its public IPv4 address
+  ($0.005 an hour). It runs all month, not only during scans. That is about 85 times the
+  default mode with five weekly configs. `cdk synth`/`cdk deploy` print a `ssv2:natCost`
+  warning in NAT mode. Measured:
   two NAT test runs of about 19 minutes each cost about $0.05 in total.
 - From the README: about $0.10 a month for one weekly config, $0.42 a month for five
   (default mode).

@@ -38,9 +38,18 @@ flowchart LR
 ### Costs 
 The actual cost incurred will depend on the frequency of execution, the number of configurations, amount of resources and number of accounts you are scanning. You may refer to [cost calculator here](https://calculator.aws/#/estimate?id=bae7c90fbe563768fd4c5d2726f3a8476ed190a0) for exact calculations. Following are some estimates based on different scenarios:
 
+**Default mode (public subnets):**
 - Configs: 5, Schedule: Weekly. $0.42/Month or $5/Year. 
 - Configs: 1, Schedule: Weekly. $0.1/Month or $1.2/Year
 - Configs: 1, Schedule: Monthly. $0.025/Month or $0.3/Year
+
+> [!WARNING]
+> **NAT mode (`SSV2_NETWORK=nat`) adds about $36/month of ongoing cost** (us-east-1 prices, 30-day month; other regions can cost more):
+> - NAT gateway: about $32/month ($0.045 per hour). It runs 24/7, not only during scans.
+> - Public IPv4 address of the NAT gateway: about $3.60/month ($0.005 per hour).
+> - Data processing: $0.045 per GB through the NAT gateway. S3 traffic is excluded: it goes through the free S3 gateway endpoint.
+>
+> NAT mode is only needed if [VPC Block Public Access](https://docs.aws.amazon.com/vpc/latest/userguide/security-vpc-bpa.html) is on. See [Network](#network). The cost calculator link above covers the default mode only; for NAT mode add one NAT gateway and one public IPv4 address to it. Prices: [Amazon VPC pricing](https://aws.amazon.com/vpc/pricing/).
 
 Building the scan image (see [Scan image](#scan-image)) adds about $0.03 per build, and a build only runs when you deploy a new commit. CodeBuild's free tier covers 100 build minutes a month. The image in Amazon ECR adds about $0.02 to $0.10 a month of storage.
 
@@ -102,6 +111,9 @@ export SCREENER_IMAGE="yingtingaws/screener-scheduler@sha256:8c93f4a62f9829f1b73
 B needs no local tools beyond what this guide already uses and keeps users on current code. A breaks on machines without Docker or disk space. C leaves users on old code until someone publishes.
 
 ## Network
+
+> [!WARNING]
+> **Cost:** NAT mode costs about **$36/month** (us-east-1) whatever the scan schedule, because the NAT gateway and its public IPv4 address bill every hour. That is about 85 times the default mode with 5 weekly configs ($0.42/month). Use NAT mode only if VPC Block Public Access needs it. `cdk synth` and `cdk deploy` print this as a warning in NAT mode, and `deploy.sh` asks before it adds a config (see [Costs](#costs)).
 
 The scan task must reach Amazon ECR (to pull the image), Amazon S3 and the AWS APIs it scans. Choose how with these variables, read by `cdk deploy`:
 
@@ -240,6 +252,9 @@ cdk deploy
 ## After CDK deploy finish, run the following commands to insert the first configuration to dynamodb
 chmod +x ./deploy.sh
 ./deploy.sh
+## With SSV2_NETWORK=nat, deploy.sh prints the NAT cost and asks "Continue? (y/N)".
+## Only y or Y goes on. In a script, CI or pipe (no terminal) it stops unless you set:
+# export SSV2_CONFIRM_NAT_COST=yes
 ```
 
 After the item has been inserted into DynamoDB, an EventBridge Scheduler and SNS topic will be created. Check the email you exported as environment variable previously and confirm the subscription. This email will receive the updates whenever Service Screener runs.
