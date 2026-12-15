@@ -144,6 +144,25 @@ describe('FindingsByCheckPage', () => {
     expect(link.getAttribute('target')).toBe('_blank');
     expect(link.getAttribute('rel')).toContain('noopener');
   });
+
+  it('shows the empty state when there are no active findings', () => {
+    const data = { customPage_findings: { findings: [], suppressed: [row('EC2', 'X', 'High', 'r')] } };
+    const { container, getByText } = render(<HashRouter><FindingsByCheckPage data={data} /></HashRouter>);
+
+    expect(getByText('No checks')).toBeTruthy();
+    expect(container.textContent).toContain('Checks flagged: 0');
+    expect(container.textContent).toContain('Flagged resources: 0');
+  });
+
+  it('renders a check that has no short description', () => {
+    const data = { customPage_findings: { findings: [row('KMS', 'NoSummaryCheck', 'Low', 'k1')] } };
+    const { container } = render(<HashRouter><FindingsByCheckPage data={data} /></HashRouter>);
+    const rows = container.querySelectorAll('tbody tr');
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].textContent).toContain('NoSummaryCheck');
+    expect(groupFindingsByCheck(data)[0].shortDesc).toBe('');
+  });
 });
 
 describe('FindingsPage ?check= deep link', () => {
@@ -165,6 +184,39 @@ describe('FindingsPage ?check= deep link', () => {
     const { container } = drawAt('/page/findings?service=S3');
 
     expect(shownChecks(container)).toEqual(['BucketVersioning', 'BucketVersioning']);
+  });
+
+  it('round-trips a check id with special characters from the link', () => {
+    const data = {
+      customPage_findings: {
+        findings: [row('IAM', 'a b&c/d?e#f', 'High', 'r1'), row('IAM', 'a b&c', 'High', 'r2')]
+      }
+    };
+    const href = findingsLinkFor({ service: 'IAM', Check: 'a b&c/d?e#f' });
+    const { container } = render(
+      <MemoryRouter initialEntries={[href.slice(1)]}><FindingsPage data={data} /></MemoryRouter>
+    );
+
+    expect(shownChecks(container)).toEqual(['a b&c/d?e#f']);
+  });
+
+  it('still honours the existing type and severity params', () => {
+    const data = {
+      customPage_findings: {
+        findings: [
+          row('EC2', 'A', 'High', 'r1'),
+          row('EC2', 'B', 'Low', 'r2'),
+          { ...row('EC2', 'C', 'High', 'r3'), Type: 'Cost Optimization' }
+        ]
+      }
+    };
+    const { container } = render(
+      <MemoryRouter initialEntries={['/page/findings?type=Security&severity=High']}>
+        <FindingsPage data={data} />
+      </MemoryRouter>
+    );
+
+    expect(shownChecks(container)).toEqual(['A']);
   });
 
   it('shows every active finding with no params', () => {
