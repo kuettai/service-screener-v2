@@ -64,6 +64,18 @@ def test_unknown_id_falls_back_per_id_and_keeps_the_others():
     st.assert_no_pending_responses()
 
 
+def test_access_denied_is_not_retried_per_id():
+    """Only an unknown id is retried one at a time; AccessDenied would fail
+    the same way for every id, so the chunk is skipped after one call."""
+    s = _svc()
+    st = Stubber(s.ec2Client)
+    st.add_client_error('describe_security_groups', 'UnauthorizedOperation', 'no',
+                        expected_params={'GroupIds': [SG1, SG2]})
+    with st:
+        assert s._describeSecurityGroups([SG1, SG2]) == {}
+    st.assert_no_pending_responses()
+
+
 @pytest.fixture
 def advSvc(tmp_path, monkeypatch):
     from utils.Checkpoint import Checkpoint

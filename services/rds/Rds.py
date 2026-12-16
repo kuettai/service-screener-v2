@@ -245,6 +245,8 @@ class Rds(Service):
 
         return
 
+    SG_UNKNOWN_ID_ERRORS = ('InvalidGroup.NotFound', 'InvalidGroupId.Malformed')
+
     def _describeSecurityGroups(self, sgIds):
         """{GroupId: detail} for sgIds, batched 200 per call. One unknown id
         (deleted SG, InvalidGroup.NotFound) fails the whole batch call, so on
@@ -256,8 +258,14 @@ class Rds(Service):
             chunk = sgIds[i:i + CHUNK]
             try:
                 groups = self.ec2Client.describe_security_groups(GroupIds=chunk).get('SecurityGroups', [])
-            except botocore.exceptions.ClientError:
+            except botocore.exceptions.ClientError as e:
                 groups = []
+                code = e.response.get('Error', {}).get('Code')
+                ## Only an unknown id is worth one call per id; AccessDenied or
+                ## throttling would fail the same way 200 more times.
+                if code not in self.SG_UNKNOWN_ID_ERRORS:
+                    _warn("describe_security_groups: {}, {} RDS security group(s) skipped".format(code, len(chunk)))
+                    continue
                 for sgId in chunk:
                     try:
                         groups.extend(self.ec2Client.describe_security_groups(GroupIds=[sgId]).get('SecurityGroups', []))
