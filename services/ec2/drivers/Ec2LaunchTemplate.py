@@ -78,6 +78,18 @@ class Ec2LaunchTemplate(Evaluator):
                 pass
         return ips
 
+    def _describeEni(self, eniId):
+        """describe_network_interfaces for one ENI, shared across versions and
+        templates. A deleted ENI is [] (Prowler skips ENIs it cannot see)."""
+        def fetch():
+            try:
+                return self.ec2Client.describe_network_interfaces(NetworkInterfaceIds=[eniId]).get('NetworkInterfaces', [])
+            except botocore.exceptions.ClientError as e:
+                if e.response.get('Error', {}).get('Code') == 'InvalidNetworkInterfaceID.NotFound':
+                    return []
+                raise
+        return self._sharedMemo(('ec2', self.ec2Client.meta.region_name, 'describe_network_interfaces', eniId), fetch)
+
     def _checkEc2LaunchTemplatePublicIp(self):
         """Prowler ec2_launch_template_no_public_ip (Security Hub EC2.25): a template
         version that sets AssociatePublicIpAddress on a network interface, or attaches
@@ -100,12 +112,10 @@ class Ec2LaunchTemplate(Evaluator):
             if not eniIds:
                 continue
             try:
-                resp = self.ec2Client.describe_network_interfaces(NetworkInterfaceIds=eniIds)
+                if any(self._eniPublicIps(eni) for eid in eniIds for eni in self._describeEni(eid)):
+                    eniPublic.append(label)
             except botocore.exceptions.ClientError as e:
                 unreadable.append(f"{label} ({e.response.get('Error', {}).get('Code', 'ClientError')})")
-                continue
-            if any(self._eniPublicIps(eni) for eni in resp.get('NetworkInterfaces', [])):
-                eniPublic.append(label)
 
         if autoAssign or eniPublic:
             parts = []

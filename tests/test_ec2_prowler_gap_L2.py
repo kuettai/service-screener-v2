@@ -166,6 +166,20 @@ def test_enclave_vsock_clean_private_cidr_and_other_port():
     assert _status(d, 'ec2EnclaveHostVsockExposed') == 1
 
 
+def test_enclave_vsock_all_protocols_ipv6_flagged_and_sg_read_once():
+    a = _instance(EnclaveOptions={'Enabled': True}, SecurityGroups=[{'GroupId': 'sg-4'}])
+    b = _instance(EnclaveOptions={'Enabled': True}, SecurityGroups=[{'GroupId': 'sg-4'}])
+    b.ec2Client = a.ec2Client
+    with Stubber(a.ec2Client) as st:
+        st.add_response('describe_security_groups', _sg('sg-4', [
+            {'IpProtocol': '-1', 'Ipv6Ranges': [{'CidrIpv6': '::/0'}]}]), {'GroupIds': ['sg-4']})
+        a._checkEc2EnclaveHostVsockExposed()
+        b._checkEc2EnclaveHostVsockExposed()     # shared memo: no second call
+        st.assert_no_pending_responses()
+    assert _status(a, 'ec2EnclaveHostVsockExposed') == -1
+    assert _status(b, 'ec2EnclaveHostVsockExposed') == -1
+
+
 def test_enclave_vsock_skips_non_enclave():
     d = _instance(SecurityGroups=[{'GroupId': 'sg-3'}])
     d._checkEc2EnclaveHostVsockExposed()       # no stub: must not call the API
@@ -203,6 +217,26 @@ def test_launch_template_existing_eni_with_public_ip_flagged():
     with st:
         d._checkEc2LaunchTemplatePublicIp()
     assert _status(d, 'ec2LaunchTemplatePublicIp') == -1
+
+
+def test_launch_template_deleted_eni_is_clean_and_shared_eni_read_once():
+    # Two versions attach the same ENI, which no longer exists: one call, and
+    # NotFound means no public IP (Prowler skips ENIs it cannot see), not INFO.
+    d, st = _template([_version(1, [{'DeviceIndex': 0, 'NetworkInterfaceId': 'eni-gone'}]),
+                       _version(2, [{'DeviceIndex': 0, 'NetworkInterfaceId': 'eni-gone'}])])
+    st.add_client_error('describe_network_interfaces', 'InvalidNetworkInterfaceID.NotFound')
+    with st:
+        d._checkEc2LaunchTemplatePublicIp()
+        st.assert_no_pending_responses()
+    assert _status(d, 'ec2LaunchTemplatePublicIp') == 1
+
+
+def test_launch_template_eni_access_denied_is_info():
+    d, st = _template([_version(1, [{'DeviceIndex': 0, 'NetworkInterfaceId': 'eni-9'}])])
+    st.add_client_error('describe_network_interfaces', 'UnauthorizedOperation')
+    with st:
+        d._checkEc2LaunchTemplatePublicIp()
+    assert _status(d, 'ec2LaunchTemplatePublicIp') == 0
 
 
 def test_launch_template_public_ip_clean():
