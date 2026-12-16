@@ -68,3 +68,30 @@ def test_account_missing_policy_conditions_skips_policy_without_document():
     a._checkMissingPolicyConditions()
     assert a.results['missingPolicyConditions'][1].startswith('MakeUsers:')
     assert 'NoDoc' not in a.results['missingPolicyConditions'][1]
+
+
+def test_evaluate_manage_policy_skips_policy_get_policy_cannot_find():
+    """GetPolicy NoSuchEntity for one attached policy (AWS Emulator) used to
+    raise out of evaluateManagePolicy and lose the role/user policy check."""
+    import botocore.exceptions
+    from services.iam.drivers.IamCommon import IamCommon
+    from utils.Config import Config
+    gone = 'arn:aws:iam::aws:policy/Unknown'
+    star = 'arn:aws:iam::000000000000:policy/S3AllX'
+    c = object.__new__(IamCommon)
+    c.results = {}
+
+    def get_policy(arn):
+        if arn == gone:
+            raise botocore.exceptions.ClientError({'Error': {'Code': 'NoSuchEntity', 'Message': 'x'}}, 'GetPolicy')
+        return {'Policy': {'DefaultVersionId': 'v1'}}
+    c._iamPolicy = get_policy
+    c._iamPolicyVersion = lambda arn, ver: {'PolicyVersion': {'Document': {
+        'Version': '2012-10-17', 'Statement': [{'Effect': 'Allow', 'Action': 's3:*', 'Resource': '*'}]}}}
+    Config.set('iam::mpolicy::' + star, None)
+
+    c.evaluateManagePolicy([{'PolicyName': 'Unknown', 'PolicyArn': gone},
+                            {'PolicyName': 'S3AllX', 'PolicyArn': star}])
+
+    assert c.results['ManagedPolicyFullAccessOneServ'] == [-1, 'S3AllX']
+    Config.set('iam::mpolicy::' + star, None)
