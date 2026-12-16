@@ -152,6 +152,12 @@ def test_results_match_original_driver(fail):
         Config.init()
         got1 = _runAll(ApiGatewayRest, API1, _apiClient('api1', fail), threaded=True)
         got2 = _runAll(ApiGatewayRest, API2, _apiClient('api2', fail), threaded=True)
+    # _checkStage logic was fixed after BASE_COMMIT (ExecutionLogging always
+    # fired, EncryptionAtRest ignored cacheDataEncrypted, empty methodSettings
+    # never matched). Its keys are covered by test_apigateway_prowler_gap_stage_fix.py.
+    for r in (want1, want2, got1, got2):
+        for k in ('ExecutionLogging', 'CachingEnabled', 'EncryptionAtRest'):
+            r.pop(k, None)
     assert got1 == want1
     assert got2 == want2
     assert got1  # the fixture produces findings, so the comparison is meaningful
