@@ -9,6 +9,7 @@ import boto3
 
 from utils.Config import Config
 from utils.Policy import Policy
+from utils.Tools import _warn
 from services.Evaluator import Evaluator
 
 class _PageLog:
@@ -117,7 +118,14 @@ class IamCommon(Evaluator):
                     verId = vers['DefaultVersionId']
 
                     detail = self._iamPolicyVersion(policy['PolicyArn'], verId)
-                    doc = detail.get('PolicyVersion')['Document']
+                    doc = (detail.get('PolicyVersion') or {}).get('Document')
+
+                # Some AWS managed policies come back with no Document (seen
+                # on the AWS Emulator). Skip that policy, and do not cache it,
+                # instead of raising KeyError and losing the whole check.
+                if not doc:
+                    _warn('IAM policy {} has no Document, skipped'.format(policy['PolicyArn']))
+                    continue
 
                 pObj = Policy(doc)
                 pObj.inspectAccess()
