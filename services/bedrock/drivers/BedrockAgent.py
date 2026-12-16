@@ -25,11 +25,15 @@ class BedrockAgent(Evaluator):
 
     BROAD_ACTIONS = {'*', 'bedrock:*', 'iam:*', 's3:*', 'kms:*'}
 
-    def __init__(self, agent, agentClient, iamClient):
+    def __init__(self, agent, agentClient, iamClient, roleIndex=None, roleIndexGaps=None):
         super().__init__()
         self.agent = agent
         self.agentClient = agentClient
         self.iamClient = iamClient
+        # roleIndex: {roleArn: [(agentArn, agentName)]} over every agent in the
+        # region (draft + deployed versions); None when not built.
+        self.roleIndex = roleIndex
+        self.roleIndexGaps = roleIndexGaps or []
 
         agentName = agent.get('agentName') or agent.get('agentId', 'unknown')
         self._resourceName = agentName
@@ -217,6 +221,35 @@ class BedrockAgent(Evaluator):
                 1,
                 f"Collaboration mode: {collab}"
             ]
+
+    # ------------------------------------------------------------------ #
+    # 11. Execution role shared with another agent
+    #     (Prowler bedrock_agent_role_not_shared_across_agents)
+    # ------------------------------------------------------------------ #
+    def _checkBedrockAgentRoleShared(self):
+        key = 'bedrockAgentRoleShared'
+        if self.roleIndex is None:
+            return
+        draftRole = self.agent.get('agentResourceRoleArn')
+        if not draftRole:
+            self.results[key] = [0, "Unable to evaluate (execution role not readable)"]
+            return
+        myArn = self.agent.get('agentArn') or self.agent.get('agentId')
+        versionRoles = self.agent.get('_versionRoleArns') or {}
+        held = {draftRole} | {r for r in versionRoles.values() if r}
+        shared = sorted(r for r in held if len(self.roleIndex.get(r, [])) >= 2)
+        if shared:
+            role = shared[0]
+            others = sorted(n for a, n in self.roleIndex[role] if a != myArn)
+            via = ''
+            if role != draftRole:
+                via = f" (through deployed version {sorted(v for v, r in versionRoles.items() if r == role)[0]})"
+            self.results[key] = [-1, f"Role {role}{via} is also used by: {', '.join(others)}"]
+        elif self.roleIndexGaps:
+            self.results[key] = [0, "Not shared with any readable agent, but could not read: "
+                                    + ', '.join(self.roleIndexGaps)]
+        else:
+            self.results[key] = [1, "Dedicated execution role"]
 
     # ------------------------------------------------------------------ #
     # Internal helpers
