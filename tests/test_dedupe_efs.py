@@ -164,11 +164,12 @@ def test_results_identical_to_original_and_calls_once_under_threads():
 
         new_client, new_mocks = _mocked_client(spec)
         new = EfsDriver(_fs(), new_client)
-        # checks of one driver run concurrently in the real scan
+        # checks of one driver run concurrently in the real scan. Only the checks
+        # the original had are compared; later rules are tested on their own.
+        assert set(_all_checks(Orig)) <= set(_all_checks(EfsDriver))
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-            list(ex.map(lambda c: getattr(new, c)(), _all_checks(EfsDriver)))
+            list(ex.map(lambda c: getattr(new, c)(), _all_checks(Orig)))
 
-        assert _all_checks(Orig) == _all_checks(EfsDriver)
         ## Lifecycle reporting was corrected after the de-duplication: the stray
         ## 'Lifecycle' key (no reporter entry) is gone and EnabledLifecycle always
         ## carries the result. Every other result is unchanged.

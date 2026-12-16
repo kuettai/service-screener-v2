@@ -1,13 +1,40 @@
+from packaging.version import Version, InvalidVersion
+
 from services.Evaluator import Evaluator
 
 
 class ElasticacheReplicationGroup(Evaluator):
-    def __init__(self, group, client):
+    def __init__(self, group, client, engineVersion=None):
         super().__init__()
         self.group = group
         self.client = client
+        # From a member cache cluster; describe_replication_groups has no EngineVersion.
+        self.engineVersion = engineVersion
 
         self._resourceName = group['ReplicationGroupId']
+
+    def _checkAutoMinorVersionUpgrade(self):
+        # Prowler elasticache_redis_cluster_auto_minor_version_upgrades
+        flag = self.group.get('AutoMinorVersionUpgrade')
+        if flag is None:
+            return
+        self.results['AutoMinorVersionUpgrade'] = [1, 'On'] if flag else [-1, 'Off']
+
+    def _checkRedisAuthDisabled(self):
+        # Prowler elasticache_redis_replication_group_auth_enabled. Only Redis OSS
+        # before 6.0 is evaluated: 6.0+ and Valkey use RBAC user groups instead
+        # (Prowler reports those as MANUAL).
+        if (self.group.get('Engine') or 'redis') != 'redis' or not self.engineVersion:
+            return
+        try:
+            if Version(self.engineVersion) >= Version('6.0'):
+                return
+        except InvalidVersion:
+            return
+        if self.group.get('AuthTokenEnabled') is True:
+            self.results['RedisAuthDisabled'] = [1, 'AUTH enabled (v{})'.format(self.engineVersion)]
+        else:
+            self.results['RedisAuthDisabled'] = [-1, 'AUTH not enabled (v{})'.format(self.engineVersion)]
     
     def _checkHasReadReplica(self):
         hasReplica = False

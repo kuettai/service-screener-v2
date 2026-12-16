@@ -7,6 +7,7 @@ from services.Service import Service
 from utils.Config import Config
 from services.dynamodb.drivers.DynamoDbCommon import DynamoDbCommon
 from services.dynamodb.drivers.DynamoDbGeneric import DynamoDbGeneric
+from services.dynamodb.drivers.DynamoDbDax import DynamoDbDax
 
 from utils.Tools import _pi
 
@@ -23,7 +24,36 @@ class Dynamodb(Service):
         self.appScalingPolicyClient = ssBoto.client('application-autoscaling', config=self.bConfig)
         self.backupClient = ssBoto.client('backup', config=self.bConfig)
         self.cloudTrailClient = ssBoto.client('cloudtrail', config=self.bConfig)
+        self.daxClient = ssBoto.client('dax', config=self.bConfig)
         self._tagsByArn = {}
+
+    def list_dax_clusters(self):
+        # DAX is not offered in every region: an endpoint or access error
+        # skips the DAX checks for this region only.
+        arr = []
+        try:
+            p = {}
+            while True:
+                resp = self.daxClient.describe_clusters(**p)
+                arr += [c for c in resp.get('Clusters', []) if c.get('Status') not in ('creating', 'deleting')]
+                if not resp.get('NextToken'):
+                    break
+                p['NextToken'] = resp['NextToken']
+            if self.tags:
+                arr = [c for c in arr
+                       if self.resourceHasTags(self.daxClient.list_tags(ResourceName=c['ClusterArn']).get('Tags', []))]
+        except (botocore.exceptions.ClientError, botocore.exceptions.EndpointConnectionError) as e:
+            print('(Not showstopper): Unable to describe DAX clusters: {}'.format(e))
+            return []
+        return arr
+
+    def adviseDax(self, objs):
+        for cluster in self.list_dax_clusters():
+            _pi('Dynamodb::DAX', cluster['ClusterName'])
+            obj = DynamoDbDax(cluster)
+            obj.run(self.__class__)
+            objs['DAX::' + cluster['ClusterName']] = obj.getInfo()
+            del obj
     
     
     def list_tables(self):
@@ -63,6 +93,7 @@ class Dynamodb(Service):
     def advise(self):
         
         objs = {}
+        self.adviseDax(objs)
         
         #Retrieve all tables with descriptions from DynamoDb
         listOfTables = self.list_tables()

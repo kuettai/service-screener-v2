@@ -1,0 +1,157 @@
+"""RDS rules ported from Prowler (lane L5): IAM DB auth, copy tags to snapshots,
+default port, Extended Support enrollment, inside VPC, Aurora MySQL Backtrack."""
+import os
+import sys
+from unittest.mock import MagicMock
+
+import pytest
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, ROOT)
+
+from utils.Config import Config  # noqa: E402
+import services.rds.drivers.RdsCommon as rdsCommonModule  # noqa: E402
+from services.rds.drivers.RdsMysql import RdsMysql  # noqa: E402
+from services.rds.drivers.RdsMysqlAurora import RdsMysqlAurora  # noqa: E402
+from services.rds.drivers.RdsPostgres import RdsPostgres  # noqa: E402
+from services.rds.drivers.RdsMssql import RdsMssql  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _config(monkeypatch):
+    Config.init()
+    Config.set('stsInfo', {'Account': '123456789012'})
+    monkeypatch.setattr(rdsCommonModule, 'aws_parseInstanceFamily', lambda *a, **k: {
+        'prefix': 'db.m6g', 'prefixDetail': {'family': 'm', 'version': '6', 'attributes': 'g'},
+        'specification': {'vcpu': 2, 'memoryInGiB': 8}})
+    yield
+    Config.init()
+
+
+def _rds():
+    c = MagicMock()
+    c.meta.region_name = 'us-east-1'
+    c.describe_db_engine_versions.return_value = {'DBEngineVersions': [{'ValidUpgradeTarget': []}]}
+    c.describe_certificates.return_value = {'Certificates': []}
+    c.describe_db_parameters.return_value = {'Parameters': []}
+    c.describe_db_cluster_parameters.return_value = {'Parameters': []}
+    return c
+
+
+def _instance(engine='mysql', **kw):
+    db = {'DBInstanceIdentifier': 'db1', 'Engine': engine, 'EngineVersion': '8.0.35',
+          'DBInstanceClass': 'db.m6g.large', 'DBParameterGroups': [{'DBParameterGroupName': 'pg1'}],
+          'CACertificateIdentifier': 'rds-ca-x', 'TagList': [],
+          'DBSubnetGroup': {'VpcId': 'vpc-1'}, 'Endpoint': {'Port': 3306}}
+    db.update(kw)
+    return db
+
+
+def _cluster(engine='aurora-mysql', **kw):
+    db = {'DBClusterIdentifier': 'c1', 'Engine': engine, 'EngineVersion': '8.0.mysql_aurora.3.05.2',
+          'DBClusterParameterGroup': 'cpg1', 'TagList': [], 'Port': 3306, 'EngineMode': 'provisioned'}
+    db.update(kw)
+    return db
+
+
+def _driver(db, cls=RdsMysql, engine=None):
+    d = cls(db, _rds(), MagicMock(), MagicMock())
+    d.setEngine(engine or db['Engine'])
+    return d
+
+
+def _run(db, check, key, cls=RdsMysql, engine=None):
+    d = _driver(db, cls, engine)
+    getattr(d, check)()
+    return d.results.get(key)
+
+
+# ---- IAM database authentication ----
+def test_iam_auth_instance_flagged():
+    assert _run(_instance(IAMDatabaseAuthenticationEnabled=False), '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled')[0] == -1
+
+
+def test_iam_auth_instance_clean():
+    assert _run(_instance(IAMDatabaseAuthenticationEnabled=True), '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled')[0] == 1
+
+
+def test_iam_auth_cluster_flagged_and_clean():
+    assert _run(_cluster(IAMDatabaseAuthenticationEnabled=False), '_checkRdsIamAuthDisabled',
+                'rdsIamAuthDisabled', RdsMysqlAurora)[0] == -1
+    assert _run(_cluster(IAMDatabaseAuthenticationEnabled=True), '_checkRdsIamAuthDisabled',
+                'rdsIamAuthDisabled', RdsMysqlAurora)[0] == 1
+
+
+def test_iam_auth_skips_sqlserver_and_cluster_members():
+    db = _instance('sqlserver-se', IAMDatabaseAuthenticationEnabled=False, Endpoint={'Port': 1433})
+    assert _run(db, '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled', RdsMssql, 'sqlserver') is None
+    member = _instance('aurora-mysql', IAMDatabaseAuthenticationEnabled=False, DBClusterIdentifier='c1')
+    assert _run(member, '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled', RdsMysqlAurora) is None
+
+
+# ---- copy tags to snapshots ----
+def test_copy_tags_flagged_and_clean():
+    assert _run(_instance(CopyTagsToSnapshot=False), '_checkRdsCopyTagsToSnapshotDisabled',
+                'rdsCopyTagsToSnapshotDisabled')[0] == -1
+    assert _run(_instance(CopyTagsToSnapshot=True), '_checkRdsCopyTagsToSnapshotDisabled',
+                'rdsCopyTagsToSnapshotDisabled')[0] == 1
+    assert _run(_cluster(CopyTagsToSnapshot=False), '_checkRdsCopyTagsToSnapshotDisabled',
+                'rdsCopyTagsToSnapshotDisabled', RdsMysqlAurora)[0] == -1
+
+
+def test_copy_tags_skips_aurora_member():
+    member = _instance('aurora-mysql', CopyTagsToSnapshot=False, DBClusterIdentifier='c1')
+    assert _run(member, '_checkRdsCopyTagsToSnapshotDisabled', 'rdsCopyTagsToSnapshotDisabled', RdsMysqlAurora) is None
+
+
+# ---- default port ----
+@pytest.mark.parametrize('engine, cls, port, flagged', [
+    ('mysql', RdsMysql, 3306, True), ('mysql', RdsMysql, 3307, False),
+    ('postgres', RdsPostgres, 5432, True), ('postgres', RdsPostgres, 3306, False),
+])
+def test_default_port_instance(engine, cls, port, flagged):
+    got = _run(_instance(engine, Endpoint={'Port': port}), '_checkRdsDefaultPort', 'rdsDefaultPort', cls)
+    assert got[0] == (-1 if flagged else 1)
+
+
+def test_default_port_cluster_and_missing_endpoint():
+    assert _run(_cluster(Port=3306), '_checkRdsDefaultPort', 'rdsDefaultPort', RdsMysqlAurora)[0] == -1
+    assert _run(_cluster(Port=13306), '_checkRdsDefaultPort', 'rdsDefaultPort', RdsMysqlAurora)[0] == 1
+    db = _instance()
+    db.pop('Endpoint')
+    assert _run(db, '_checkRdsDefaultPort', 'rdsDefaultPort') is None
+
+
+# ---- Extended Support ----
+def test_extended_support_flagged_clean_absent():
+    key = 'rdsExtendedSupportEnrolled'
+    assert _run(_instance(EngineLifecycleSupport='open-source-rds-extended-support'),
+                '_checkRdsExtendedSupportEnrolled', key)[0] == -1
+    assert _run(_instance(EngineLifecycleSupport='open-source-rds-extended-support-disabled'),
+                '_checkRdsExtendedSupportEnrolled', key)[0] == 1
+    assert _run(_instance(), '_checkRdsExtendedSupportEnrolled', key) is None
+
+
+# ---- inside VPC ----
+def test_not_in_vpc_flagged_and_clean():
+    assert _run(_instance(DBSubnetGroup={}), '_checkRdsNotInVpc', 'rdsNotInVpc')[0] == -1
+    assert _run(_instance(), '_checkRdsNotInVpc', 'rdsNotInVpc')[0] == 1
+    assert _run(_cluster(), '_checkRdsNotInVpc', 'rdsNotInVpc', RdsMysqlAurora) is None
+
+
+# ---- Aurora MySQL Backtrack ----
+def test_backtrack_flagged_and_clean():
+    key = 'auroraBacktrackDisabled'
+    assert _run(_cluster(), '_checkAuroraBacktrackDisabled', key, RdsMysqlAurora)[0] == -1
+    assert _run(_cluster(BacktrackWindow=86400), '_checkAuroraBacktrackDisabled', key, RdsMysqlAurora)[0] == 1
+
+
+@pytest.mark.parametrize('extra', [{'EngineMode': 'serverless'}, {'GlobalClusterIdentifier': 'g1'},
+                                   {'ReplicationSourceIdentifier': 'arn:aws:rds:us-west-2:1:cluster:src'}])
+def test_backtrack_skips_unsupported(extra):
+    assert _run(_cluster(**extra), '_checkAuroraBacktrackDisabled', 'auroraBacktrackDisabled', RdsMysqlAurora) is None
+
+
+def test_backtrack_skips_member_instance():
+    member = _instance('aurora-mysql', DBClusterIdentifier='c1')
+    assert _run(member, '_checkAuroraBacktrackDisabled', 'auroraBacktrackDisabled', RdsMysqlAurora) is None
