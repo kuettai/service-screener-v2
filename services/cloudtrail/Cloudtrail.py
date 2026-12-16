@@ -72,7 +72,7 @@ class Cloudtrail(Service):
             Config.set('CloudTrail_ranList', [])
         for k, v in [('CloudTrail_hasOneMultiRegion', False), ('CloudTrail_hasGlobalServEnabled', False),
                      ('CloudTrail_listGlobalServEnabled', []), ('CloudTrail_hasManagementEventsCaptured', False),
-                     ('CloudTrail_hasDataEventsCaptured', False)]:
+                     ('CloudTrail_hasDataEventsCaptured', False), ('CloudTrail_threatSpent', 0.0)]:
             if resetAll or Config.get(k, None) is None:
                 Config.set(k, v)
         

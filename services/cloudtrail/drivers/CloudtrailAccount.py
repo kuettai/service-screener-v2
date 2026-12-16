@@ -542,7 +542,14 @@ class CloudtrailAccount(Evaluator):
     def _threatSample(self):
         """One shared, capped LookupEvents sample for the three threat checks."""
         now = datetime.datetime.now(datetime.timezone.utc)
-        return self._memo('threatSample', lambda: threat.sampleEvents(self.lookupClient, now))
+
+        def sample():
+            ## Scan-wide budget, shared by all Regions (Cloudtrail.advise resets it per account).
+            spent = Config.get('CloudTrail_threatSpent', 0.0) or 0.0
+            out = threat.sampleEvents(self.lookupClient, now, budget=threat.GLOBAL_BUDGET_SECONDS - spent)
+            Config.set('CloudTrail_threatSpent', spent + out.get('elapsed', 0.0))
+            return out
+        return self._memo('threatSample', sample)
 
     def _threatResult(self, key, name):
         try:

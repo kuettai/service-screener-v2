@@ -2321,13 +2321,13 @@
 	},
 	"elbListenerNotFips": {
 		"category": "S",
-		"^description": "Non-FIPS TLS policy: {$COUNT} load balancer(s) have HTTPS/TLS listeners whose security policy is not a FIPS policy. This matters only for workloads that must use FIPS 140 validated cryptography (FedRAMP, some government work); ignore it otherwise.",
+		"^description": "[FIPS / Post-quantum] Non-FIPS TLS policy: {$COUNT} load balancer(s) have HTTPS/TLS listeners whose security policy is not a FIPS policy. Only matters where FIPS or post-quantum cryptography is required (for example FedRAMP or a crypto policy); otherwise treat it as informational.",
 		"downtime": 0,
 		"slowness": 0,
 		"additionalCost": 0,
 		"criticality": "L",
 		"needFullTest": 0,
-		"shortDesc": "LB TLS listener without a FIPS policy",
+		"shortDesc": "FIPS/PQ: LB TLS listener without a FIPS policy",
 		"ref": [
 			"[ALB FIPS security policies]<https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html#fips-security-policies>",
 			"[Prowler elbv2_listener_fips_tls_enabled]<https://hub.prowler.com/check/elbv2_listener_fips_tls_enabled>"
@@ -2338,13 +2338,13 @@
 	},
 	"elbListenerNotPqTls": {
 		"category": "S",
-		"^description": "No post-quantum TLS: {$COUNT} load balancer(s) have HTTPS/TLS listeners whose security policy offers no post-quantum hybrid key exchange (ML-KEM). Traffic recorded today could be decrypted later by a quantum computer (harvest now, decrypt later). Use a -PQ- security policy such as ELBSecurityPolicy-TLS13-1-2-PQ-2025-09.",
+		"^description": "[FIPS / Post-quantum] No post-quantum TLS: {$COUNT} load balancer(s) have HTTPS/TLS listeners whose security policy offers no post-quantum hybrid key exchange (ML-KEM). Traffic recorded today could be decrypted later by a quantum computer (harvest now, decrypt later). Use a -PQ- security policy such as ELBSecurityPolicy-TLS13-1-2-PQ-2025-09. Only matters where FIPS or post-quantum cryptography is required (for example FedRAMP or a crypto policy); otherwise treat it as informational.",
 		"downtime": 0,
 		"slowness": 0,
 		"additionalCost": 0,
 		"criticality": "L",
 		"needFullTest": 0,
-		"shortDesc": "LB TLS listener without post-quantum TLS",
+		"shortDesc": "FIPS/PQ: LB TLS listener without post-quantum TLS",
 		"ref": [
 			"[ALB security policies]<https://docs.aws.amazon.com/elasticloadbalancing/latest/application/describe-ssl-policies.html>",
 			"[SEC09-BP02 Enforce encryption in transit]<https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/sec_protect_data_transit_encrypt.html>",

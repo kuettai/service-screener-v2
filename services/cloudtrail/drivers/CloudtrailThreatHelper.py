@@ -33,6 +33,11 @@ DEADLINE_SECONDS = 8.0      # no call starts after this, per Region
 # Worst case per Region: DEADLINE_SECONDS + CONNECT + READ = 13 s.
 CONNECT_TIMEOUT_SECONDS = 2
 READ_TIMEOUT_SECONDS = 3
+# Shared by every Region of one account scan (Regions run one after another):
+# once spent, later Regions skip the sample and report INFO. Worst case for the
+# whole scan: GLOBAL_BUDGET_SECONDS + CONNECT + READ.
+GLOBAL_BUDGET_SECONDS = 60.0
+BUDGET_STOP = 'time budget'
 
 SCANS = (
     ('all', None, 300),
@@ -124,16 +129,25 @@ def principalKey(arn):
     return acct, res
 
 
-def sampleEvents(client, now, sleep=time.sleep, clock=time.monotonic):
+def sampleEvents(client, now, sleep=time.sleep, clock=time.monotonic, budget=None):
     """Run the capped scans. Returns dict with:
       events    {eventId: (eventName, arn, type)} for events that carry an ARN
       seen      {scan: number of events read}
       capped    {scan: True when the cap was reached}
-      stopped   None, or why sampling ended early ('throttled', 'deadline', error code)
+      stopped   None, or why sampling ended early ('throttled', 'deadline',
+                BUDGET_STOP, error code)
+      elapsed   seconds spent here
+    budget: seconds left of the scan-wide GLOBAL_BUDGET_SECONDS (None = no
+    scan-wide limit). At or below 0 no call is made.
     """
     start = now - datetime.timedelta(minutes=LOOKBACK_MINUTES)
-    out = {'events': {}, 'seen': {}, 'capped': {}, 'stopped': None}
+    out = {'events': {}, 'seen': {}, 'capped': {}, 'stopped': None, 'elapsed': 0.0}
     began = clock()
+    deadline, deadlineStop = DEADLINE_SECONDS, 'deadline'
+    if budget is not None and budget < DEADLINE_SECONDS:
+        deadline, deadlineStop = budget, BUDGET_STOP
+    if deadline <= 0:
+        out['stopped'] = BUDGET_STOP
     first = True
     for scan, attr, cap in SCANS:
         out['seen'][scan] = 0
@@ -148,8 +162,8 @@ def sampleEvents(client, now, sleep=time.sleep, clock=time.monotonic):
                 sleep(PAGE_INTERVAL_SECONDS)
             first = False
             ## Checked after the pause, so no call starts past the deadline.
-            if clock() - began > DEADLINE_SECONDS:
-                out['stopped'] = 'deadline'
+            if clock() - began > deadline:
+                out['stopped'] = deadlineStop
                 break
             try:
                 resp = client.lookup_events(**kwargs)
@@ -179,6 +193,7 @@ def sampleEvents(client, now, sleep=time.sleep, clock=time.monotonic):
             if not token:
                 break
             kwargs['NextToken'] = token
+    out['elapsed'] = clock() - began
     return out
 
 
@@ -210,6 +225,9 @@ def evaluateThreat(sample, threat, scannerArn=None):
         return [-1, '{} identity(ies) flagged: {}'.format(len(flagged), '; '.join(parts))]
 
     seenCount = sum(sample['seen'].get(s, 0) for s in scans)
+    if sample['stopped'] == BUDGET_STOP and not sample['events']:
+        return [0, 'Skipped: time budget (the {:.0f}s CloudTrail threat sampling budget for this scan '
+                   'was spent in earlier Regions)'.format(GLOBAL_BUDGET_SECONDS)]
     if sample['stopped']:
         return [0, 'Sampling stopped early ({}) after {} event(s); none flagged in the sample'.format(
             sample['stopped'], seenCount)]

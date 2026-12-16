@@ -161,10 +161,63 @@ def test_default_port_cluster_and_missing_endpoint():
 
 
 # ---- Extended Support ----
+def _lifecycles(endByMajor):
+    import datetime
+    return {'DBMajorEngineVersions': [
+        {'Engine': 'mysql', 'MajorEngineVersion': major, 'SupportedEngineLifecycles': [
+            {'LifecycleSupportName': 'open-source-rds-standard-support',
+             'LifecycleSupportStartDate': datetime.datetime(2018, 1, 1, tzinfo=datetime.timezone.utc),
+             'LifecycleSupportEndDate': end},
+            {'LifecycleSupportName': 'open-source-rds-extended-support',
+             'LifecycleSupportStartDate': end,
+             'LifecycleSupportEndDate': datetime.datetime(2099, 1, 1, tzinfo=datetime.timezone.utc)}]}
+        for major, end in endByMajor.items()]}
+
+
+def _runExt(db, resp, fresh=True):
+    if fresh:  # drop the per-engine lifecycle cache
+        Config.init()
+        Config.set('stsInfo', {'Account': '123456789012'})
+    d = _driver(db)
+    if isinstance(resp, Exception):
+        d.rdsClient.describe_db_major_engine_versions.side_effect = resp
+    else:
+        d.rdsClient.describe_db_major_engine_versions.return_value = resp
+    d._checkRdsExtendedSupportEnrolled()
+    return d.results.get('rdsExtendedSupportEnrolled'), d.rdsClient
+
+
+def test_extended_support_only_flags_past_standard_support():
+    import datetime
+    utc = datetime.timezone.utc
+    past, future = datetime.datetime(2020, 1, 1, tzinfo=utc), datetime.datetime(2099, 1, 1, tzinfo=utc)
+    enrolled = 'open-source-rds-extended-support'
+    # 8.0.35 matches major '8.0' (not '8'): past end -> flagged
+    r, _ = _runExt(_instance(EngineLifecycleSupport=enrolled), _lifecycles({'8.0': past, '8': future}))
+    assert r[0] == -1 and '2020-01-01' in r[1]
+    # still in standard support -> not flagged
+    r, _ = _runExt(_instance(EngineLifecycleSupport=enrolled), _lifecycles({'8.0': future}))
+    assert r[0] == 1
+    # unknown major or API error -> info, never a false FAIL
+    r, _ = _runExt(_instance(EngineLifecycleSupport=enrolled, EngineVersion='5.7.44'), _lifecycles({'8.0': past}))
+    assert r[0] == 0
+    r, _ = _runExt(_instance(EngineLifecycleSupport=enrolled), RuntimeError('boom'))
+    assert r[0] == 0
+
+
+def test_extended_support_lifecycle_listing_is_cached_per_engine():
+    import datetime
+    past = datetime.datetime(2020, 1, 1, tzinfo=datetime.timezone.utc)
+    enrolled = 'open-source-rds-extended-support'
+    _, c1 = _runExt(_instance(EngineLifecycleSupport=enrolled), _lifecycles({'8.0': past}))
+    _, c2 = _runExt(_instance(DBInstanceIdentifier='db2', EngineLifecycleSupport=enrolled), _lifecycles({'8.0': past}),
+                    fresh=False)
+    assert c1.describe_db_major_engine_versions.call_count == 1
+    assert c2.describe_db_major_engine_versions.call_count == 0
+
+
 def test_extended_support_flagged_clean_absent():
     key = 'rdsExtendedSupportEnrolled'
-    assert _run(_instance(EngineLifecycleSupport='open-source-rds-extended-support'),
-                '_checkRdsExtendedSupportEnrolled', key)[0] == -1
     assert _run(_instance(EngineLifecycleSupport='open-source-rds-extended-support-disabled'),
                 '_checkRdsExtendedSupportEnrolled', key)[0] == 1
     assert _run(_instance(), '_checkRdsExtendedSupportEnrolled', key) is None

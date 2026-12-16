@@ -502,8 +502,8 @@
 	},
 	"PostQuantumTLS": {
 		"category": "S",
-		"^description": "{$COUNT} API Gateway custom domain name(s) use a TLS security policy without post-quantum key exchange. Traffic recorded today could be decrypted later by a quantum computer. Choose a SecurityPolicy_TLS13_1_2_*_PQ_2025_09 policy.",
-		"shortDesc": "Use a post-quantum TLS policy",
+		"^description": "[FIPS / Post-quantum] {$COUNT} API Gateway custom domain name(s) use a TLS security policy without post-quantum key exchange. Traffic recorded today could be decrypted later by a quantum computer. Choose a SecurityPolicy_TLS13_1_2_*_PQ_2025_09 policy. Only matters where FIPS or post-quantum cryptography is required (for example FedRAMP or a crypto policy); otherwise treat it as informational.",
+		"shortDesc": "FIPS/PQ: Use a post-quantum TLS policy",
 		"criticality": "L",
 		"downtime": 0,
 		"slowness": 0,

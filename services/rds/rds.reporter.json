@@ -1529,7 +1529,7 @@
 	},
 	"rdsExtendedSupportEnrolled": {
 		"category": "C",
-		"^description": "[Cost] {$COUNT} DB instance(s)/cluster(s) are enrolled in RDS Extended Support (EngineLifecycleSupport=open-source-rds-extended-support). Once the engine major version reaches end of standard support, RDS keeps running it and charges Extended Support fees. Plan a major version upgrade, or create new databases with open-source-rds-extended-support-disabled where an automatic upgrade is acceptable.",
+		"^description": "[Cost] {$COUNT} DB instance(s)/cluster(s) are enrolled in RDS Extended Support (EngineLifecycleSupport=open-source-rds-extended-support) and their engine major version is past the end of standard support, so RDS charges Extended Support fees. Plan a major version upgrade. Enrolled databases still in standard support are not flagged.",
 		"downtime": 0,
 		"slowness": 0,
 		"additionalCost": 1,
