@@ -136,6 +136,9 @@ class ArguParser:
         unknown group name.
         """
         requested = [g.strip().lower() for g in scanGroups.split(',') if g.strip()]
+        if not requested:
+            raise ValueError("--scan-groups needs at least one group. Valid groups: {}".format(
+                ','.join(groups)))
         unknown = [g for g in requested if g not in groups]
         if unknown:
             raise ValueError("Unknown scan group(s): {}. Valid groups: {}".format(
@@ -149,7 +152,7 @@ class ArguParser:
         wanted = set()
         for g in groupNames:
             wanted.update(groups[g])
-        explicit = [s.strip() for s in (services or []) if s.strip()]
+        explicit = [s.strip().lower() for s in (services or []) if s.strip()]
         wanted.update(explicit)
 
         order = ArguParser.CLI_ARGUMENT_RULES['services']['default'].split(',')
@@ -186,9 +189,10 @@ class ArguParser:
         if not servicesPassed:
             args['services'] = ArguParser.CLI_ARGUMENT_RULES['services']['default']
 
-        if args.get('scan_groups'):
+        # `is not None`: an empty --scan-groups "" must fail, not fall back to a full scan.
+        if args.get('scan_groups') is not None:
             groups = ArguParser.loadScanGroups()
-            if args['scan_groups'].strip().lower() == 'list':
+            if 'list' in [g.strip().lower() for g in args['scan_groups'].split(',')]:
                 print(ArguParser.formatScanGroups(groups))
                 sys.exit(0)
 

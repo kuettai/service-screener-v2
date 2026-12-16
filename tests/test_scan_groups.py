@@ -101,3 +101,48 @@ def test_list_prints_groups_and_exits_zero(monkeypatch, capsys):
     for name, members in _groups().items():
         assert name in out
         assert ','.join(members) in out
+
+
+def test_spaces_and_case_are_ignored(monkeypatch):
+    args = _load(monkeypatch, '--scan-groups', ' Core , DATA ')
+    assert args['scan_groups'] == 'foundation,core,data'
+
+
+@pytest.mark.parametrize('value', ['', ',', ' , '])
+def test_empty_value_exits_2_not_full_scan(monkeypatch, capsys, value):
+    with pytest.raises(SystemExit) as e:
+        _load(monkeypatch, '--scan-groups', value)
+    assert e.value.code == 2
+    assert 'at least one group' in capsys.readouterr().err
+
+
+def test_unknown_group_exit_code_is_2(monkeypatch):
+    with pytest.raises(SystemExit) as e:
+        _load(monkeypatch, '--scan-groups', 'Nope')
+    assert e.value.code == 2
+
+
+@pytest.mark.parametrize('value', ['LIST', 'core,list', 'list,nope'])
+def test_list_anywhere_prints_groups(monkeypatch, capsys, value):
+    with pytest.raises(SystemExit) as e:
+        _load(monkeypatch, '--scan-groups', value)
+    assert e.value.code == 0
+    assert 'foundation' in capsys.readouterr().out
+
+
+def test_explicit_services_case_does_not_duplicate(monkeypatch):
+    args = _load(monkeypatch, '--scan-groups', 'ai', '--services', ' IAM ,EC2')
+    got = args['services'].split(',')
+    assert got.count('iam') == 1 and 'ec2' in got
+    assert 'IAM' not in got and 'EC2' not in got
+
+
+def test_lambda_uses_cli_name_not_folder(monkeypatch):
+    got = _load(monkeypatch, '--scan-groups', 'serverless')['services'].split(',')
+    assert 'lambda' in got and 'lambda_' not in got
+
+
+def test_global_services_kept_by_their_groups(monkeypatch):
+    got = _load(monkeypatch, '--scan-groups', 'core')['services'].split(',')
+    for service in Config.GLOBAL_SERVICES:  # iam (foundation), cloudfront (core)
+        assert service in got
