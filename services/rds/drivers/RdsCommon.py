@@ -1023,6 +1023,98 @@ class RdsCommon(Evaluator):
         else:
             self.results['rdsSecureTransportNotRequired'] = [-1, 'require_secure_transport=' + str(val)]
 
+    ## ---- Prowler gap checks ----
+    # Cluster members (Aurora, Multi-AZ DB cluster) take these settings from
+    # the cluster, so they are evaluated once on the cluster object.
+    IAM_AUTH_ENGINES = ('mysql', 'mariadb', 'postgres', 'aurora-mysql', 'aurora-postgresql')
+    DEFAULT_PORTS = {'mysql': 3306, 'mariadb': 3306, 'aurora-mysql': 3306,
+                     'postgres': 5432, 'aurora-postgresql': 5432, 'sqlserver': 1433}
+
+    def _checkRdsIamAuthDisabled(self):
+        # Prowler rds_instance_iam_authentication_enabled / rds_cluster_iam_authentication_enabled.
+        # SQL Server does not support IAM database authentication.
+        if self.engine not in self.IAM_AUTH_ENGINES or self._isClusterMemberInstance():
+            return
+        if not self._iamAuthSupported():
+            return
+        if self.db.get('IAMDatabaseAuthenticationEnabled') is True:
+            self.results['rdsIamAuthDisabled'] = [1, 'IAM database authentication enabled']
+        else:
+            self.results['rdsIamAuthDisabled'] = [-1, 'IAM database authentication disabled']
+
+    def _iamAuthSupported(self):
+        # Cases where IAM database authentication cannot be turned on, so the
+        # rule would be a false positive (AWS docs, IAM DB auth limitations and
+        # supported engines):
+        #  - Aurora Serverless v1 (EngineMode 'serverless')
+        #  - RDS for MariaDB before 10.11
+        #  - RDS on Outposts (any engine)
+        #  - RDS for PostgreSQL with Kerberos (both cannot be on together)
+        # shortcut: Regions without MariaDB IAM auth (e.g. Hyderabad, Melbourne,
+        # Spain) are not listed; add a Region table if hits are reported there.
+        if self.db.get('EngineMode') == 'serverless':
+            return False
+        if self.engine == 'mariadb':
+            ver = self._engineVersionTuple()
+            if ver is None or ver < (10, 11):
+                return False
+        for sn in (self.db.get('DBSubnetGroup') or {}).get('Subnets', []) or []:
+            if (sn.get('SubnetOutpost') or {}).get('Arn'):
+                return False
+        if self.engine == 'postgres' and any(
+                (m.get('Status') or '').lower() not in ('', 'removed', 'removing')
+                for m in self.db.get('DomainMemberships', []) or []):
+            return False
+        return True
+
+    def _checkRdsCopyTagsToSnapshotDisabled(self):
+        # Prowler rds_instance_copy_tags_to_snapshots / rds_cluster_copy_tags_to_snapshots.
+        if self._isClusterMemberInstance():
+            return
+        if self.db.get('CopyTagsToSnapshot') is True:
+            self.results['rdsCopyTagsToSnapshotDisabled'] = [1, 'CopyTagsToSnapshot on']
+        else:
+            self.results['rdsCopyTagsToSnapshotDisabled'] = [-1, 'CopyTagsToSnapshot off']
+
+    def _checkRdsDefaultPort(self):
+        # Prowler rds_instance_non_default_port / rds_cluster_non_default_port.
+        if self._isClusterMemberInstance():
+            return
+        default = self.DEFAULT_PORTS.get(self.engine)
+        if self.isCluster:
+            port = self.db.get('Port')
+        else:
+            port = (self.db.get('Endpoint') or {}).get('Port') or self.db.get('DbInstancePort')
+        if default is None or not port:
+            return
+        if port == default:
+            self.results['rdsDefaultPort'] = [-1, 'Port {} is the {} default'.format(port, self.engine)]
+        else:
+            self.results['rdsDefaultPort'] = [1, 'Port {}'.format(port)]
+
+    def _checkRdsExtendedSupportEnrolled(self):
+        # Prowler rds_instance_extended_support. EngineLifecycleSupport is absent
+        # where Extended Support does not apply (e.g. SQL Server).
+        if self._isClusterMemberInstance():
+            return
+        val = self.db.get('EngineLifecycleSupport')
+        if not val:
+            return
+        if val == 'open-source-rds-extended-support':
+            self.results['rdsExtendedSupportEnrolled'] = [-1, 'EngineLifecycleSupport=' + val]
+        else:
+            self.results['rdsExtendedSupportEnrolled'] = [1, 'EngineLifecycleSupport=' + val]
+
+    def _checkRdsNotInVpc(self):
+        # Prowler rds_instance_inside_vpc.
+        if self.isCluster:
+            return
+        vpcId = (self.db.get('DBSubnetGroup') or {}).get('VpcId')
+        if vpcId:
+            self.results['rdsNotInVpc'] = [1, vpcId]
+        else:
+            self.results['rdsNotInVpc'] = [-1, 'No VPC (DBSubnetGroup.VpcId not set)']
+
     def _engineVersionTuple(self):
         # '10.11.6' -> (10, 11); None when unparsable / missing.
         try:
