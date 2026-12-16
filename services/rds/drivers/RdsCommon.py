@@ -1035,10 +1035,37 @@ class RdsCommon(Evaluator):
         # SQL Server does not support IAM database authentication.
         if self.engine not in self.IAM_AUTH_ENGINES or self._isClusterMemberInstance():
             return
+        if not self._iamAuthSupported():
+            return
         if self.db.get('IAMDatabaseAuthenticationEnabled') is True:
             self.results['rdsIamAuthDisabled'] = [1, 'IAM database authentication enabled']
         else:
             self.results['rdsIamAuthDisabled'] = [-1, 'IAM database authentication disabled']
+
+    def _iamAuthSupported(self):
+        # Cases where IAM database authentication cannot be turned on, so the
+        # rule would be a false positive (AWS docs, IAM DB auth limitations and
+        # supported engines):
+        #  - Aurora Serverless v1 (EngineMode 'serverless')
+        #  - RDS for MariaDB before 10.11
+        #  - RDS on Outposts (any engine)
+        #  - RDS for PostgreSQL with Kerberos (both cannot be on together)
+        # shortcut: Regions without MariaDB IAM auth (e.g. Hyderabad, Melbourne,
+        # Spain) are not listed; add a Region table if hits are reported there.
+        if self.db.get('EngineMode') == 'serverless':
+            return False
+        if self.engine == 'mariadb':
+            ver = self._engineVersionTuple()
+            if ver is None or ver < (10, 11):
+                return False
+        for sn in (self.db.get('DBSubnetGroup') or {}).get('Subnets', []) or []:
+            if (sn.get('SubnetOutpost') or {}).get('Arn'):
+                return False
+        if self.engine == 'postgres' and any(
+                (m.get('Status') or '').lower() not in ('', 'removed', 'removing')
+                for m in self.db.get('DomainMemberships', []) or []):
+            return False
+        return True
 
     def _checkRdsCopyTagsToSnapshotDisabled(self):
         # Prowler rds_instance_copy_tags_to_snapshots / rds_cluster_copy_tags_to_snapshots.

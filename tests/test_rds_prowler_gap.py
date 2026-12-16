@@ -15,6 +15,7 @@ from services.rds.drivers.RdsMysql import RdsMysql  # noqa: E402
 from services.rds.drivers.RdsMysqlAurora import RdsMysqlAurora  # noqa: E402
 from services.rds.drivers.RdsPostgres import RdsPostgres  # noqa: E402
 from services.rds.drivers.RdsMssql import RdsMssql  # noqa: E402
+from services.rds.drivers.RdsMariadb import RdsMariadb  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -87,6 +88,43 @@ def test_iam_auth_skips_sqlserver_and_cluster_members():
     assert _run(db, '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled', RdsMssql, 'sqlserver') is None
     member = _instance('aurora-mysql', IAMDatabaseAuthenticationEnabled=False, DBClusterIdentifier='c1')
     assert _run(member, '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled', RdsMysqlAurora) is None
+
+
+OUTPOST_SUBNETS = {'VpcId': 'vpc-1', 'Subnets': [
+    {'SubnetIdentifier': 'subnet-1', 'SubnetOutpost': {'Arn': 'arn:aws:outposts:us-east-1:1:outpost/op-1'}}]}
+
+
+@pytest.mark.parametrize('db, cls', [
+    # Aurora Serverless v1 cannot use IAM database authentication
+    (_cluster(EngineMode='serverless', IAMDatabaseAuthenticationEnabled=False), RdsMysqlAurora),
+    # RDS for MariaDB supports it from 10.11 only
+    (_instance('mariadb', EngineVersion='10.6.16', IAMDatabaseAuthenticationEnabled=False), RdsMariadb),
+    # RDS on Outposts: not supported for any engine
+    (_instance(IAMDatabaseAuthenticationEnabled=False, DBSubnetGroup=OUTPOST_SUBNETS), RdsMysql),
+    # RDS for PostgreSQL cannot have Kerberos and IAM auth at the same time
+    (_instance('postgres', EngineVersion='16.3', Endpoint={'Port': 5432}, IAMDatabaseAuthenticationEnabled=False,
+               DomainMemberships=[{'Domain': 'd-1', 'Status': 'kerberos-enabled'}]), RdsPostgres),
+])
+def test_iam_auth_skips_unsupported(db, cls):
+    assert _run(db, '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled', cls) is None
+
+
+@pytest.mark.parametrize('db, cls', [
+    (_instance('mariadb', EngineVersion='10.11.8', IAMDatabaseAuthenticationEnabled=False), RdsMariadb),
+    (_instance('postgres', EngineVersion='16.3', Endpoint={'Port': 5432}, IAMDatabaseAuthenticationEnabled=False,
+               DomainMemberships=[{'Domain': 'd-1', 'Status': 'removed'}]), RdsPostgres),
+    (_cluster(EngineMode='provisioned', IAMDatabaseAuthenticationEnabled=False), RdsMysqlAurora),
+])
+def test_iam_auth_still_flags_supported(db, cls):
+    assert _run(db, '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled', cls)[0] == -1
+
+
+def test_docdb_and_neptune_never_reach_rds_drivers():
+    # describe_db_instances/clusters also return DocumentDB and Neptune; Rds.advise
+    # skips any engine without a driver, so none of the new rules run on them.
+    from services.rds.Rds import Rds
+    for engine in ('docdb', 'neptune'):
+        assert engine not in Rds.engineDriver
 
 
 # ---- copy tags to snapshots ----
