@@ -46,10 +46,15 @@ def test_auto_minor_upgrade_flagged_clean_absent():
     (_rg(AuthTokenEnabled=False), '5.0.6', -1),
     (_rg(), '4.0.10', -1),
     (_rg(AuthTokenEnabled=True), '5.0.6', 1),
-    (_rg(AuthTokenEnabled=False), '6.2', None),        # RBAC era: not evaluated (Prowler MANUAL)
-    (_rg(AuthTokenEnabled=False), '7.1', None),
-    (_rg(Engine='valkey', AuthTokenEnabled=False), '7.2', None),
-    (_rg(AuthTokenEnabled=False), None, None),         # version unknown
+    # 6.0+ / Valkey: open when there is neither an AUTH token nor an RBAC user group
+    (_rg(AuthTokenEnabled=False), '6.2', -1),
+    (_rg(AuthTokenEnabled=False, UserGroupIds=[]), '7.1', -1),
+    (_rg(Engine='valkey', AuthTokenEnabled=False), '7.2', -1),
+    (_rg(AuthTokenEnabled=False, UserGroupIds=['ug-app']), '7.1', 1),
+    (_rg(Engine='valkey', UserGroupIds=['ug-app']), '8.0', 1),
+    (_rg(AuthTokenEnabled=True), '7.1', 1),
+    (_rg(AuthTokenEnabled=False), None, -1),           # version unknown: still open
+    (_rg(Engine='memcached'), '1.6.22', None),
 ])
 def test_redis_auth(group, version, want):
     got = _run_rg(group, '_checkRedisAuthDisabled', version).get('RedisAuthDisabled')

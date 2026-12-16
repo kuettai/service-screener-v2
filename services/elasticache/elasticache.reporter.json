@@ -294,7 +294,7 @@
 	},
 	"RedisAuthDisabled": {
 		"category": "S",
-		"^description": "[Security] {$COUNT} Redis OSS replication group(s) on an engine version older than 6.0 do not have Redis AUTH enabled. Any client that can reach the endpoint can then run commands without a password. Enable AUTH (needs in-transit encryption), or upgrade to Redis OSS 6.0+ / Valkey and use role-based access control (user groups). Groups on 6.0 and later are not evaluated here.",
+		"^description": "[Security] {$COUNT} Valkey or Redis OSS replication group(s) have neither an AUTH token nor an RBAC user group. Any client that can reach the endpoint can then connect as the default user and run commands without a password. Before Redis OSS 6.0, enable AUTH (needs in-transit encryption). On Redis OSS 6.0+ and Valkey, attach a user group (role-based access control) or enable AUTH.",
 		"downtime": 0,
 		"slowness": 0,
 		"additionalCost": 0,
