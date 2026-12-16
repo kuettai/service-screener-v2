@@ -616,7 +616,7 @@
 	},
 	"SGSensitivePortOpenToAll": {
 		"category": "S",
-		"^description": "Sensitive ports open to all: {$COUNT} of security group have sensitive ports (DNS, MongoDB, MSSQL, MySQL, NFS, OracleDB PostgreSQL, RDP, SMTP, SMTPS, SSH) open to all IPs. Recommend to open only for required IP.",
+		"^description": "Sensitive ports open to all: {$COUNT} of security group have sensitive ports (DNS, MongoDB, MSSQL 1433/1434, MySQL, NFS, Oracle DB 1521/2483/2484, PostgreSQL, RDP, SMTP, SMTPS, SSH, Redis, Memcached, Elasticsearch/Kibana, Kafka, Cassandra, Telnet, FTP, CIFS/SMB, LDAP, Kerberos) open to all IPs. Recommend to open only for required IP.",
 		"downtime": 0,
 		"slowness": 0,
 		"additionalCost": 0,
@@ -1916,5 +1916,140 @@
 		"remediation": "aws ec2 create-vpc-endpoint --vpc-id {ResourceId} --vpc-endpoint-type Interface --service-name com.amazonaws.<region>.ssm --subnet-ids <subnet-ids> --security-group-ids <sg-allowing-443> --private-dns-enabled",
 		"remediation_risk": "low",
 		"remediation_doc": "https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-create-vpc.html"
+	},
+	"sgFromLaunchWizard": {
+		"category": "S",
+		"^description": "Launch wizard security groups: {$COUNT} security group(s) were created by the EC2 launch wizard (name launch-wizard-N). These groups are made for a quick start and usually allow SSH or RDP from 0.0.0.0/0. Replace them with security groups that follow least privilege and are managed as code.",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 0,
+		"criticality": "M",
+		"needFullTest": 0,
+		"shortDesc": "Security group created by launch wizard",
+		"ref": [
+			"[Amazon EC2 security groups for your EC2 instances]<https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-security-groups.html>",
+			"[SEC05-BP03 Implement inspection-based protection]<https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/sec_network_protection_inspection.html>"
+		],
+		"remediation": null,
+		"remediation_risk": null,
+		"remediation_doc": "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/changing-security-group.html"
+	},
+	"sgIngressFromPublicIp": {
+		"category": "S",
+		"^description": "Ingress from specific public IPs: {$COUNT} security group(s) allow inbound traffic from specific public IP addresses or ranges (not 0.0.0.0/0). Check that each address is still owned and trusted (for example an office or partner range); stale public IP rules let whoever now holds the address reach your resources. Prefer AWS Client VPN, Systems Manager Session Manager, managed prefix lists or security group references. Groups that already allow all traffic from the internet are reported by SGAllPortOpenToAll instead.",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 0,
+		"criticality": "M",
+		"needFullTest": 0,
+		"shortDesc": "Security group allows a specific public IP",
+		"ref": [
+			"[Security group rules]<https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html>",
+			"[Managed prefix lists]<https://docs.aws.amazon.com/vpc/latest/userguide/managed-prefix-lists.html>"
+		],
+		"remediation": null,
+		"remediation_risk": null,
+		"remediation_doc": "https://docs.aws.amazon.com/vpc/latest/userguide/security-group-rules.html"
+	},
+	"tgwAutoAcceptSharedAttachments": {
+		"category": "S",
+		"^description": "Transit gateway auto-accept: {$COUNT} transit gateway(s) automatically accept attachment requests from the accounts they are shared with. Any VPC in those accounts can then join your network without review. Turn off AutoAcceptSharedAttachments and accept each attachment explicitly.",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 0,
+		"criticality": "H",
+		"needFullTest": 0,
+		"shortDesc": "Transit gateway auto-accepts shared attachments",
+		"ref": [
+			"[Transit gateways]<https://docs.aws.amazon.com/vpc/latest/tgw/tgw-transit-gateways.html>",
+			"[Security Hub EC2.23]<https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-23>"
+		],
+		"remediation": "aws ec2 modify-transit-gateway --transit-gateway-id <transit-gateway-id> --options AutoAcceptSharedAttachments=disable",
+		"remediation_risk": "low",
+		"remediation_doc": "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-transit-gateways.html#tgw-modifying"
+	},
+	"clientVpnConnectionLoggingDisabled": {
+		"category": "SO",
+		"^description": "Client VPN connection logging: {$COUNT} Client VPN endpoint(s) do not log client connections. Without connection logs you cannot tell who connected, from where and when, which slows down incident response. Turn on connection logging to a CloudWatch Logs log group.",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 1,
+		"criticality": "L",
+		"needFullTest": 0,
+		"shortDesc": "Client VPN connection logging disabled",
+		"ref": [
+			"[Connection logging for AWS Client VPN]<https://docs.aws.amazon.com/vpn/latest/clientvpn-admin/connection-logging.html>",
+			"[Security Hub EC2.51]<https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-51>"
+		],
+		"remediation": "aws ec2 modify-client-vpn-endpoint --client-vpn-endpoint-id <client-vpn-endpoint-id> --connection-log-options Enabled=true,CloudwatchLogGroup=<log-group>",
+		"remediation_risk": "low",
+		"remediation_doc": "https://docs.aws.amazon.com/vpn/latest/clientvpn-admin/connection-logging.html"
+	},
+	"vpcEndpointServiceOpenPrincipal": {
+		"category": "S",
+		"^description": "Endpoint service open to all: {$COUNT} VPC endpoint service(s) (PrivateLink) allow principal '*', so any AWS account can request a connection. Allow only the accounts, roles or organizations that need the service, and keep acceptance required. Services shared only with named accounts are reported as INFO for review.",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 0,
+		"criticality": "H",
+		"needFullTest": 0,
+		"shortDesc": "Endpoint service allows any principal",
+		"ref": [
+			"[Manage permissions for an endpoint service]<https://docs.aws.amazon.com/vpc/latest/privatelink/configure-endpoint-service.html#add-remove-permissions>",
+			"[SEC05-BP01 Create network layers]<https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/sec_network_protection_create_layers.html>"
+		],
+		"remediation": "aws ec2 modify-vpc-endpoint-service-permissions --service-id <service-id> --remove-allowed-principals '*'",
+		"remediation_risk": "medium",
+		"remediation_doc": "https://docs.aws.amazon.com/vpc/latest/privatelink/configure-endpoint-service.html"
+	},
+	"vpcEndpointSingleAz": {
+		"category": "R",
+		"^description": "Interface endpoint in one AZ: {$COUNT} interface VPC endpoint(s) have a subnet in only one Availability Zone. If that zone fails, workloads in other zones lose private access to the service. Add a subnet in at least one more Availability Zone.",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 1,
+		"criticality": "M",
+		"needFullTest": 0,
+		"shortDesc": "Interface endpoint in a single AZ",
+		"ref": [
+			"[Access an AWS service using an interface VPC endpoint]<https://docs.aws.amazon.com/vpc/latest/privatelink/create-interface-endpoint.html>"
+		],
+		"remediation": "aws ec2 modify-vpc-endpoint --vpc-endpoint-id {ResourceId} --add-subnet-ids <subnet-in-another-az>",
+		"remediation_risk": "low",
+		"remediation_doc": "https://docs.aws.amazon.com/vpc/latest/privatelink/interface-endpoints.html"
+	},
+	"vpcSubnetsOnlyPublic": {
+		"category": "S",
+		"^description": "VPC with only public subnets: {$COUNT} VPC(s) have only public subnets (every subnet has a default route to an internet gateway). Application and data tiers then sit on internet-routable subnets. Add private subnets for internal tiers and keep only load balancers and NAT gateways in public subnets. Default VPCs and VPCs shared from another account are not evaluated; VPCs with only private subnets are INFO.",
+		"downtime": 1,
+		"slowness": 0,
+		"additionalCost": 0,
+		"criticality": "M",
+		"needFullTest": 0,
+		"shortDesc": "VPC has only public subnets",
+		"ref": [
+			"[Subnets for your VPC]<https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html>",
+			"[SEC05-BP01 Create network layers]<https://docs.aws.amazon.com/wellarchitected/latest/security-pillar/sec_network_protection_create_layers.html>"
+		],
+		"remediation": null,
+		"remediation_risk": null,
+		"remediation_doc": "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-example-private-subnets-nat.html"
+	},
+	"vpnTunnelDown": {
+		"category": "R",
+		"^description": "VPN tunnel down: {$COUNT} Site-to-Site VPN connection(s) have a tunnel that is not UP. With one tunnel down the connection has no redundancy, and AWS maintenance on the other tunnel will cut traffic. Configure both tunnels on the customer gateway device.",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 0,
+		"criticality": "M",
+		"needFullTest": 0,
+		"shortDesc": "VPN connection tunnel down",
+		"ref": [
+			"[Site-to-Site VPN tunnels]<https://docs.aws.amazon.com/vpn/latest/s2svpn/VPNTunnels.html>",
+			"[Security Hub EC2.20]<https://docs.aws.amazon.com/securityhub/latest/userguide/ec2-controls.html#ec2-20>"
+		],
+		"remediation": null,
+		"remediation_risk": null,
+		"remediation_doc": "https://docs.aws.amazon.com/vpn/latest/s2svpn/vpn-redundant-connection.html"
 	}
 }
