@@ -116,8 +116,9 @@ class Bedrock(Service):
                         print(f"Bedrock {label}: evaluating the {limit} most recent only")
                     return items[:limit]
         except botocore.exceptions.ClientError as e:
-            # ValidationException: the feature is not offered in this region.
-            if e.response.get('Error', {}).get('Code') != 'ValidationException':
+            # ValidationException / UnknownOperationException: the feature is
+            # not offered in this region.
+            if e.response.get('Error', {}).get('Code') not in ('ValidationException', 'UnknownOperationException'):
                 self._logClientError(op, e)
             return None
         except botocore.exceptions.EndpointConnectionError:
@@ -160,6 +161,42 @@ class Bedrock(Service):
             bc, 'list_model_invocation_jobs', 'invocationJobSummaries', 'model invocation jobs',
             **newest) or []
 
+    # get_prompt and get_flow also return prompt templates. Only these
+    # metadata fields are kept; the text is dropped as soon as the call returns.
+    PROMPT_KEEP = ('name', 'id', 'arn', 'version', 'customerEncryptionKeyArn')
+    FLOW_KEEP = ('name', 'id', 'arn', 'status')
+
+    @classmethod
+    def _promptMetadata(cls, detail):
+        return {k: detail[k] for k in cls.PROMPT_KEEP if k in detail}
+
+    @classmethod
+    def _flowStructure(cls, definition):
+        """Node names, types and guardrail settings only (no prompt templates)."""
+        nodes = []
+        for node in (definition or {}).get('nodes') or []:
+            cfg = node.get('configuration') or {}
+            keep = {}
+            if 'prompt' in cfg:
+                p = cfg.get('prompt') or {}
+                keep['prompt'] = {'guardrailConfiguration': p.get('guardrailConfiguration')}
+            if 'knowledgeBase' in cfg:
+                kb = cfg.get('knowledgeBase') or {}
+                keep['knowledgeBase'] = {'modelId': kb.get('modelId'),
+                                         'guardrailConfiguration': kb.get('guardrailConfiguration')}
+            if 'loop' in cfg:
+                loopDef = (cfg.get('loop') or {}).get('definition')
+                keep['loop'] = {'definition': cls._flowStructure(loopDef)}
+            nodes.append({'name': node.get('name'), 'type': node.get('type'), 'configuration': keep})
+        return {'nodes': nodes}
+
+    @classmethod
+    def _flowMetadata(cls, detail):
+        out = {k: detail[k] for k in cls.FLOW_KEEP if k in detail}
+        if detail.get('definition') is not None:
+            out['definition'] = cls._flowStructure(detail['definition'])
+        return out
+
     def _collectPromptsAndFlows(self, resources):
         ac = self.agentClient
         summaries = self._listCapped(ac, 'list_prompts', 'promptSummaries', 'prompts')
@@ -170,7 +207,8 @@ class Bedrock(Service):
                 if not pid:
                     continue
                 detail = self._getDetail(ac.get_prompt, f'get_prompt({pid})', promptIdentifier=pid)
-                prompts.append(detail if detail is not None else dict(s, _detailMissing=True))
+                prompts.append(self._promptMetadata(detail) if detail is not None
+                               else dict(self._promptMetadata(s), _detailMissing=True))
             resources['prompts'] = prompts
 
         for s in self._listCapped(ac, 'list_flows', 'flowSummaries', 'flows') or []:
@@ -179,7 +217,7 @@ class Bedrock(Service):
                 continue
             detail = self._getDetail(ac.get_flow, f'get_flow({fid})', flowIdentifier=fid)
             if detail is not None:   # no definition = unknown, not compliant (Prowler skips)
-                resources['flows'].append(detail)
+                resources['flows'].append(self._flowMetadata(detail))
 
     def _collectAgents(self, resources):
         try:
