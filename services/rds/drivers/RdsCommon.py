@@ -1058,7 +1058,11 @@ class RdsCommon(Evaluator):
             ver = self._engineVersionTuple()
             if ver is None or ver < (10, 11):
                 return False
-        for sn in (self.db.get('DBSubnetGroup') or {}).get('Subnets', []) or []:
+        ## Instances carry a DBSubnetGroup dict; clusters only its name (a str).
+        subnetGroup = self.db.get('DBSubnetGroup')
+        if not isinstance(subnetGroup, dict):
+            subnetGroup = {}
+        for sn in subnetGroup.get('Subnets', []) or []:
             if (sn.get('SubnetOutpost') or {}).get('Arn'):
                 return False
         if self.engine == 'postgres' and any(

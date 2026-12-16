@@ -83,6 +83,12 @@ def test_iam_auth_cluster_flagged_and_clean():
                 'rdsIamAuthDisabled', RdsMysqlAurora)[0] == 1
 
 
+def test_iam_auth_cluster_with_subnet_group_name():
+    # DescribeDBClusters returns DBSubnetGroup as a name (str), not a dict.
+    assert _run(_cluster(IAMDatabaseAuthenticationEnabled=False, DBSubnetGroup='default'),
+                '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled', RdsMysqlAurora)[0] == -1
+
+
 def test_iam_auth_skips_sqlserver_and_cluster_members():
     db = _instance('sqlserver-se', IAMDatabaseAuthenticationEnabled=False, Endpoint={'Port': 1433})
     assert _run(db, '_checkRdsIamAuthDisabled', 'rdsIamAuthDisabled', RdsMssql, 'sqlserver') is None
