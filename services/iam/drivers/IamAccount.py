@@ -114,7 +114,9 @@ class IamAccount(IamCommon):
         return self._customerPoliciesCache
     
     def _getPolicyDocument(self, policyArn, versionId):
-        """Cached fetch of policy document by ARN and version"""
+        """Cached fetch of policy document by ARN and version. None (not
+        cached) when the version has no Document (seen on the AWS Emulator);
+        callers skip that policy, as IamCommon.evaluateManagePolicy does."""
         key = f"{policyArn}:{versionId}"
         if key not in self._policyDocumentsCache:
             # Check prefetched map by ARN only
@@ -122,7 +124,11 @@ class IamAccount(IamCommon):
                 self._policyDocumentsCache[key] = self._policyDocumentMap[policyArn]
             else:
                 resp = self._iamPolicyVersion(policyArn, versionId)
-                self._policyDocumentsCache[key] = resp['PolicyVersion']['Document']
+                doc = (resp.get('PolicyVersion') or {}).get('Document')
+                if not doc:
+                    _warn('IAM policy {} has no Document, skipped'.format(policyArn))
+                    return None
+                self._policyDocumentsCache[key] = doc
         return self._policyDocumentsCache[key]
         
     def passwordPolicyScoring(self, policies):
@@ -586,6 +592,8 @@ class IamAccount(IamCommon):
                 
                 try:
                     policy_document = self._getPolicyDocument(policy_arn, policy['DefaultVersionId'])
+                    if not policy_document:
+                        continue
                     
                     # Parse policy using Policy class
                     policy_obj = Policy(policy_document)
@@ -730,6 +738,8 @@ class IamAccount(IamCommon):
                     for p in attached:
                         policy_info = self._iamPolicy(p['PolicyArn'])
                         doc = self._getPolicyDocument(p['PolicyArn'], policy_info['Policy']['DefaultVersionId'])
+                        if not doc:
+                            continue
                         if isinstance(doc, str):
                             doc = _json.loads(doc)
                         docs.append(doc)
