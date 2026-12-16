@@ -31,6 +31,17 @@ class Dynamodb(Service):
         # DAX is not offered in every region: an endpoint or access error
         # skips the DAX checks for this region only.
         arr = []
+        # Skip without a call when botocore knows DAX is not in this region, so
+        # the scan does not wait on connection retries to a missing endpoint.
+        # shortcut: botocore's region list can lag a new DAX launch; upgrade
+        # botocore if a new DAX region is skipped.
+        try:
+            meta = self.daxClient.meta
+            known = self.ssBoto.get_available_regions('dax', partition_name=meta.partition)
+            if known and meta.region_name not in known:
+                return []
+        except Exception:  # nosec B110 - pre-check only; the call below still handles errors
+            pass
         try:
             p = {}
             while True:

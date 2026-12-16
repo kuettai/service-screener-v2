@@ -81,3 +81,26 @@ def test_list_dax_clusters_region_without_dax(err):
     dax = MagicMock()
     dax.describe_clusters.side_effect = err
     assert _service(dax).list_dax_clusters() == []
+
+
+def test_list_dax_clusters_skips_region_without_dax_without_calling():
+    dax = MagicMock()
+    dax.meta.region_name = 'xx-nodax-1'
+    dax.meta.partition = 'aws'
+    svc = _service(dax)
+    svc.ssBoto = MagicMock()
+    svc.ssBoto.get_available_regions.return_value = ['us-east-1', 'eu-west-1']
+    assert svc.list_dax_clusters() == []
+    dax.describe_clusters.assert_not_called()
+    svc.ssBoto.get_available_regions.assert_called_once_with('dax', partition_name='aws')
+
+
+def test_list_dax_clusters_calls_in_dax_region():
+    dax = MagicMock()
+    dax.meta.region_name = 'us-east-1'
+    dax.meta.partition = 'aws'
+    dax.describe_clusters.return_value = {'Clusters': [GOOD]}
+    svc = _service(dax)
+    svc.ssBoto = MagicMock()
+    svc.ssBoto.get_available_regions.return_value = ['us-east-1']
+    assert [c['ClusterName'] for c in svc.list_dax_clusters()] == ['good']
