@@ -155,9 +155,18 @@ def test_results_match_original_driver(fail):
     # _checkStage logic was fixed after BASE_COMMIT (ExecutionLogging always
     # fired, EncryptionAtRest ignored cacheDataEncrypted, empty methodSettings
     # never matched). Its keys are covered by test_apigateway_prowler_gap_stage_fix.py.
-    for r in (want1, want2, got1, got2):
-        for k in ('ExecutionLogging', 'CachingEnabled', 'EncryptionAtRest'):
-            r.pop(k, None)
+    # Pin both sides of those three keys for this fixture, so the skip below
+    # cannot hide any other drift in them; every other key must still match.
+    fixed = ('ExecutionLogging', 'CachingEnabled', 'EncryptionAtRest')
+    if fail == 'get_stages':
+        wantOld, wantNew = {}, {}
+    else:
+        wantOld = {'ExecutionLogging': [-1, 'Stage name: prod'], 'CachingEnabled': [1, 'Stage name: prod'],
+                   'EncryptionAtRest': [-1, 'Stage name: prod']}
+        wantNew = {'ExecutionLogging': [-1, 'Stage name: dev'], 'CachingEnabled': [-1, 'Stage name: dev'],
+                   'EncryptionAtRest': [-1, 'Stage name: prod']}
+    for r, pinned in ((want1, wantOld), (want2, wantOld), (got1, wantNew), (got2, wantNew)):
+        assert {k: r.pop(k) for k in fixed if k in r} == pinned
     assert got1 == want1
     assert got2 == want2
     assert got1  # the fixture produces findings, so the comparison is meaningful

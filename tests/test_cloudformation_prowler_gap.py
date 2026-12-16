@@ -48,6 +48,17 @@ def test_not_applicable(stack):
     assert KEY not in _run(stack)
 
 
+def test_reads_only_bootstrap_version_output():
+    # A Parameter or a look-alike output named like the version is ignored;
+    # only the exact BootstrapVersion output counts.
+    s = _stack(version=None, Parameters=[{'ParameterKey': 'BootstrapVersion', 'ParameterValue': '5'}])
+    s['Outputs'] += [{'OutputKey': 'BootstrapVersionOld', 'OutputValue': '3'},
+                     {'OutputKey': 'ImageRepositoryName', 'OutputValue': '7'}]
+    assert KEY not in _run(s)
+    s['Outputs'].append({'OutputKey': 'BootstrapVersion', 'OutputValue': '25'})
+    assert _run(s)[KEY] == [1, 'CDKToolkit BootstrapVersion 25']
+
+
 def test_old_untouched_cdktoolkit_kept_by_age_filter():
     # _isInteresting reads only the stack; skip Service.__init__ (it opens clients).
     old = datetime.now(timezone.utc) - timedelta(days=2000)

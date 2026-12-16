@@ -101,7 +101,10 @@ class ApiGatewayRest(Evaluator):
                 if setting.get('loggingLevel') not in ('INFO', 'ERROR'):
                     self.results['ExecutionLogging'] = [-1, "Stage name: " + stage['stageName']]
                 if setting.get('cachingEnabled') is True:
-                    self.results['CachingEnabled'] = [1, "Stage name: " + stage['stageName']]
+                    # A cached stage must not clear a finding on an earlier
+                    # stage, or the result would depend on stage order.
+                    if self.results.get('CachingEnabled', [None])[0] != -1:
+                        self.results['CachingEnabled'] = [1, "Stage name: " + stage['stageName']]
                     if not setting.get('cacheDataEncrypted'):
                         self.results['EncryptionAtRest'] = [-1, "Stage name: " + stage['stageName']]
             

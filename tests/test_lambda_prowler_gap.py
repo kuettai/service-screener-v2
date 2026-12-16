@@ -233,3 +233,23 @@ def test_trails_read_once_per_scan():
         _driver(_fn(FunctionName=name), ct=ct)._check_invoke_cloudtrail_logging()
     assert ct.describe_trails.call_count == 1
     assert ct.get_event_selectors.call_count == 1
+
+
+# ---- the new Lambda checks never read code, env vars or layer content ----
+NEW_CHECKS = ('_check_cross_account_layers', '_check_function_inside_vpc', '_check_vpc_multi_az',
+              '_check_function_url_cors', '_check_invoke_cloudtrail_logging')
+
+
+def test_new_checks_read_only_metadata():
+    lam, ec2 = _client(), _client()
+    lam.list_function_url_configs.return_value = {'FunctionUrlConfigs': []}
+    ec2.describe_subnets.return_value = {'Subnets': []}
+    fn = _fn(Layers=[{'Arn': f'arn:aws:lambda:{REGION}:{OTHER}:layer:x:1'}],
+             VpcConfig={'VpcId': 'vpc-1', 'SubnetIds': ['subnet-1']},
+             Environment={'Variables': {'DB_PASSWORD': 'hunter2'}})
+    d = _driver(fn, lam=lam, ec2=ec2, ct=_ct({'EventSelectors': []}))
+    for m in NEW_CHECKS:
+        getattr(d, m)()
+    assert {c[0] for c in lam.method_calls} == {'list_function_url_configs'}
+    assert {c[0] for c in ec2.method_calls} == {'describe_subnets'}
+    assert 'hunter2' not in repr(d.results)
