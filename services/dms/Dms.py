@@ -21,7 +21,8 @@ class Dms(Service):
       - describe_replication_instances   (paginated)
       - describe_replication_tasks       (paginated, WithoutSettings=False)
       - ec2:describe_security_groups     (one call per region, only when a
-                                          replication instance is publicly accessible)
+                                          replication instance is publicly accessible;
+                                          per-id retry when one group id no longer exists)
       - list_tags_for_resource           (only when --tags filtering is requested)
     """
 
@@ -29,6 +30,7 @@ class Dms(Service):
         'AccessDenied', 'AccessDeniedException', 'AccessDeniedFault', 'AuthorizationError',
         'UnrecognizedClientException', 'UnauthorizedOperation',
     )
+    SG_NOT_FOUND_CODES = ('InvalidGroup.NotFound', 'InvalidGroupId.Malformed')
 
     def __init__(self, region):
         super().__init__(region)
@@ -92,11 +94,30 @@ class Dms(Service):
                 for g in page.get('SecurityGroups', []) or []:
                     groups[g.get('GroupId')] = g
         except botocore.exceptions.ClientError as e:
+            if e.response.get('Error', {}).get('Code') in self.SG_NOT_FOUND_CODES:
+                ## One stale id fails the whole batch call: look up each id alone.
+                return self._getSecurityGroupsOneByOne(groupIds)
             self._logClientError('ec2:describe_security_groups', e)
             return None
         except botocore.exceptions.EndpointConnectionError as e:
             print(f"EC2 not available in region {self.region}: {e}")
             return None
+        return groups
+
+    def _getSecurityGroupsOneByOne(self, groupIds):
+        """Per-id fallback. A missing group is left out (it admits no traffic);
+        any other error means the groups cannot be read (None)."""
+        groups = {}
+        for gid in sorted(groupIds):
+            try:
+                resp = self.ec2Client.describe_security_groups(GroupIds=[gid])
+            except botocore.exceptions.ClientError as e:
+                if e.response.get('Error', {}).get('Code') in self.SG_NOT_FOUND_CODES:
+                    continue
+                self._logClientError(f'ec2:describe_security_groups({gid})', e)
+                return None
+            for g in resp.get('SecurityGroups', []) or []:
+                groups[g.get('GroupId')] = g
         return groups
 
     def advise(self):

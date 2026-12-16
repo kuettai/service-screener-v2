@@ -265,3 +265,56 @@ def test_advise_sg_access_denied_is_not_evaluable(svc):
         dms.add_response('describe_replication_tasks', {'ReplicationTasks': []}, {'WithoutSettings': False})
         objs = svc.advise()
     assert objs['ReplicationInstance::ri1']['results']['dmsReplicationInstancePublic'][0] == 0
+
+
+# ------------------------------------------------------------ tester additions
+def test_advise_stale_sg_id_does_not_hide_other_instances(svc):
+    """One deleted SG makes the batch lookup fail with InvalidGroup.NotFound.
+    The per-id fallback must still evaluate the other instances."""
+    ri1 = _ri(PubliclyAccessible=True)
+    ri2 = _ri(ReplicationInstanceIdentifier='ri2', PubliclyAccessible=True,
+              VpcSecurityGroups=[{'VpcSecurityGroupId': 'sg-gone', 'Status': 'active'}])
+    with Stubber(svc.dmsClient) as dms, Stubber(svc.ec2Client) as ec2:
+        dms.add_response('describe_endpoints', {'Endpoints': []}, {})
+        dms.add_response('describe_replication_instances', {'ReplicationInstances': [ri1, ri2]}, {})
+        ec2.add_client_error('describe_security_groups', 'InvalidGroup.NotFound',
+                             expected_params={'GroupIds': ['sg-1', 'sg-gone']})
+        ec2.add_response('describe_security_groups', {'SecurityGroups': list(_sg(cidr='0.0.0.0/0').values())},
+                         {'GroupIds': ['sg-1']})
+        ec2.add_client_error('describe_security_groups', 'InvalidGroup.NotFound',
+                             expected_params={'GroupIds': ['sg-gone']})
+        dms.add_response('describe_replication_tasks', {'ReplicationTasks': []}, {'WithoutSettings': False})
+        objs = svc.advise()
+        ec2.assert_no_pending_responses()
+    assert objs['ReplicationInstance::ri1']['results']['dmsReplicationInstancePublic'][0] == -1
+    assert objs['ReplicationInstance::ri2']['results']['dmsReplicationInstancePublic'][0] == 1
+
+
+def test_sg_fallback_other_error_is_not_evaluable(svc):
+    with Stubber(svc.ec2Client) as ec2:
+        ec2.add_client_error('describe_security_groups', 'InvalidGroup.NotFound')
+        ec2.add_client_error('describe_security_groups', 'RequestLimitExceeded')
+        assert svc.getSecurityGroups({'sg-1', 'sg-2'}) is None
+
+
+def test_advise_empty_account_makes_no_ec2_call(svc):
+    with Stubber(svc.dmsClient) as dms, Stubber(svc.ec2Client) as ec2:
+        dms.add_response('describe_endpoints', {'Endpoints': []}, {})
+        dms.add_response('describe_replication_instances', {'ReplicationInstances': []}, {})
+        dms.add_response('describe_replication_tasks', {'ReplicationTasks': []}, {'WithoutSettings': False})
+        objs = svc.advise()
+        dms.assert_no_pending_responses()
+        ec2.assert_no_pending_responses()
+    assert objs == {}
+
+
+def test_replication_instances_paginate(svc):
+    ri2 = _ri(ReplicationInstanceIdentifier='ri2')
+    with Stubber(svc.dmsClient) as dms:
+        dms.add_response('describe_replication_instances',
+                         {'ReplicationInstances': [_ri()], 'Marker': 'm1'}, {})
+        dms.add_response('describe_replication_instances',
+                         {'ReplicationInstances': [ri2]}, {'Marker': 'm1'})
+        got = svc.getReplicationInstances()
+        dms.assert_no_pending_responses()
+    assert [i['ReplicationInstanceIdentifier'] for i in got] == ['ri1', 'ri2']
