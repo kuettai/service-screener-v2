@@ -52,6 +52,10 @@ class Cloudtrail(Service):
         return finalArr
         
     
+    def _noRetryConfig(self):
+        noRetry = bConfig(retries={'mode': 'standard', 'max_attempts': 1})
+        return self.bConfig.merge(noRetry) if self.bConfig else noRetry
+
     def advise(self):
         ## Will loop through all trail, and set to True if any has MultiRegion
         ## Trails already evaluated in an earlier region are skipped below (CloudTrail_ranList),
@@ -92,7 +96,10 @@ class Cloudtrail(Service):
         _pi('CloudTrail:Common')
         obj = CloudtrailAccount(self.ctClient, len(trails), s3Client=self.s3Client,
                                 cfgClient=self.ssBoto.client('config', config=self.bConfig),
-                                orgClient=self.ssBoto.client('organizations', config=self.bConfig))
+                                orgClient=self.ssBoto.client('organizations', config=self.bConfig),
+                                ## no retries: a throttled LookupEvents ends the threat sample at once
+                                lookupClient=self.ssBoto.client('cloudtrail', config=self._noRetryConfig()),
+                                agentcoreClient=self.ssBoto.client('bedrock-agentcore-control', config=self.bConfig))
         obj.run(self.__class__)
         objs['Cloudtrail::General'] = obj.getInfo()
         del obj

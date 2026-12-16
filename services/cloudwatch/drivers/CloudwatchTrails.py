@@ -146,6 +146,32 @@ class CloudwatchTrails(Evaluator):
                 ["$.eventName", "=", "DisableVpcClassicLink"],
                 ["$.eventName", "=", "EnableVpcClassicLink"]
             ]
+        },
+        ## Prowler cloudwatch_log_metric_filter_aws_organizations_changes (CIS 4.15)
+        {'trailWOMAOrg15': [
+                ["$.eventSource", "=", r"organizations\.amazonaws\.com"],
+                ["$.eventName", "=", "AcceptHandshake"],
+                ["$.eventName", "=", "AttachPolicy"],
+                ["$.eventName", "=", "CancelHandshake"],
+                ["$.eventName", "=", "CreateAccount"],
+                ["$.eventName", "=", "CreateOrganization"],
+                ["$.eventName", "=", "CreateOrganizationalUnit"],
+                ["$.eventName", "=", "CreatePolicy"],
+                ["$.eventName", "=", "DeclineHandshake"],
+                ["$.eventName", "=", "DeleteOrganization"],
+                ["$.eventName", "=", "DeleteOrganizationalUnit"],
+                ["$.eventName", "=", "DeletePolicy"],
+                ["$.eventName", "=", "EnableAllFeatures"],
+                ["$.eventName", "=", "EnablePolicyType"],
+                ["$.eventName", "=", "InviteAccountToOrganization"],
+                ["$.eventName", "=", "LeaveOrganization"],
+                ["$.eventName", "=", "DetachPolicy"],
+                ["$.eventName", "=", "DisablePolicyType"],
+                ["$.eventName", "=", "MoveAccount"],
+                ["$.eventName", "=", "RemoveAccountFromOrganization"],
+                ["$.eventName", "=", "UpdateOrganizationalUnit"],
+                ["$.eventName", "=", "UpdatePolicy"]
+            ]
         }
     ]
     
@@ -163,6 +189,9 @@ class CloudwatchTrails(Evaluator):
         self._resourceName = logname
         
         self.metricsInfo = []
+        ## Per instance: the class-level list was shared, so one log group's
+        ## filters counted for every later log group.
+        self.logMetricsFilterPattern = []
         
         self.CISMetricsMapRegex = Config.get('Logs::CISMetricsMapRegex', {})
         if len(self.CISMetricsMapRegex) == 0:
@@ -177,7 +206,10 @@ class CloudwatchTrails(Evaluator):
     def regexBuilder(self, rules):
         regexPatterns = []
         for rule in rules:
-            regexPattern = r"\\" + rule[0] + r"\s*\\" + rule[1] + r"\s*[\'\"]*" + rule[2] + r"[\'\"]*"
+            ## rule[0] / rule[1] are literal text; rule[2] is a regex fragment.
+            ## (The old r"\\" + "$..." prefix was a literal backslash followed by
+            ## an end-of-string anchor, so no filter pattern ever matched.)
+            regexPattern = re.escape(rule[0]) + r"\s*" + re.escape(rule[1]) + r"\s*[\'\"]*" + rule[2] + r"[\'\"]*"
             regexPatterns.append(regexPattern)
         
         return regexPatterns
