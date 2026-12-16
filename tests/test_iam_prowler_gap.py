@@ -58,7 +58,7 @@ def _allow(action, resource='*', **extra):
     return s
 
 
-def _svcTrust(service='lambda.amazonaws.com', condition=None):
+def _svcTrust(service='states.amazonaws.com', condition=None):
     s = {'Effect': 'Allow', 'Principal': {'Service': service}, 'Action': 'sts:AssumeRole'}
     if condition is not None:
         s['Condition'] = condition
@@ -101,7 +101,10 @@ class TestRoleConfusedDeputy:
         assert _runRole('RoleConfusedDeputy', self.K, trust=ok)[0] == 1
 
     def test_exempt_service_and_non_service_role(self):
-        assert _runRole('RoleConfusedDeputy', self.K, trust=_svcTrust('secretsmanager.amazonaws.com'))[0] == 1
+        # Not in SOURCE_KEY_TRUST_SERVICES (and Prowler-exempt): no result.
+        assert _runRole('RoleConfusedDeputy', self.K, trust=_svcTrust('secretsmanager.amazonaws.com')) is None
+        both = _svcTrust(['states.amazonaws.com', 'secretsmanager.amazonaws.com'])
+        assert _runRole('RoleConfusedDeputy', self.K, trust=both)[0] == 1
         assert _runRole('RoleConfusedDeputy', self.K, trust=HUMAN_TRUST) is None
 
     def test_wildcard_value_is_not_restrictive(self):
@@ -448,3 +451,96 @@ def test_parse_doc_url_encoded():
     import urllib.parse
     assert Gap.parseDoc(urllib.parse.quote(json.dumps(ADMIN))) == ADMIN
     assert Gap.parseDoc('not json') is None
+
+
+# --------------------------------------------------------------------------- #
+# Tester edge cases (lane L3 review)
+# --------------------------------------------------------------------------- #
+class TestConfusedDeputyScope:
+    """Only principals whose AWS docs show aws:SourceAccount / aws:SourceArn in a
+    role trust policy are judged (Gap.SOURCE_KEY_TRUST_SERVICES)."""
+    K = 'roleConfusedDeputy'
+
+    @pytest.mark.parametrize('service', ['lambda.amazonaws.com', 'ec2.amazonaws.com', 'ecs-tasks.amazonaws.com',
+                                         'edgelambda.amazonaws.com', 'glue.amazonaws.com'])
+    def test_undocumented_principal_not_reported(self, service):
+        assert _runRole('RoleConfusedDeputy', self.K, trust=_svcTrust(service)) is None
+        weak = _svcTrust(service, {'StringLike': {'aws:SourceAccount': '1111*'}})
+        assert _runRole('RoleServiceTrustSourceNotScoped', 'roleServiceTrustSourceNotScoped', trust=weak) is None
+
+    def test_mixed_list_reports_only_documented(self):
+        r = _runRole('RoleConfusedDeputy', self.K,
+                     trust=_svcTrust(['lambda.amazonaws.com', 'states.amazonaws.com']))
+        assert r[0] == -1 and 'states.amazonaws.com' in r[1] and 'lambda' not in r[1]
+
+    def test_star_principal_still_reported(self):
+        assert _runRole('RoleConfusedDeputy', self.K, trust=_svcTrust('*'))[0] == -1
+
+    def test_every_listed_service_has_doc(self):
+        for svc, url in Gap.SOURCE_KEY_TRUST_SERVICES.items():
+            assert svc == svc.lower() and svc.endswith('.amazonaws.com')
+            assert url.startswith('https://docs.aws.amazon.com/')
+
+    @pytest.mark.parametrize('condition', [
+        {'StringEquals': {'aws:SourceAccount': [ACCOUNT]}},
+        {'StringEquals': {'AWS:SourceAccount': ACCOUNT}},
+        {'ArnLike': {'aws:SourceArn': f'arn:aws:states:us-east-1:{ACCOUNT}:stateMachine:*'}},
+        {'ArnEquals': {'aws:SourceArn': [f'arn:aws:states:us-east-1:{ACCOUNT}:stateMachine:a']}},
+        {'StringEquals': {'aws:SourceOrgID': ORG_ID}},
+        {'ForAnyValue:StringEquals': {'aws:SourceAccount': [ACCOUNT, '444455556666']}},
+    ])
+    def test_condition_shapes_pass(self, condition):
+        assert _runRole('RoleConfusedDeputy', self.K, trust=_svcTrust(condition=condition))[0] == 1
+
+    @pytest.mark.parametrize('condition', [
+        {'StringNotEquals': {'aws:SourceAccount': '999988887777'}},
+        {'Bool': {'aws:SecureTransport': 'true'}},
+        {'StringEquals': {'sts:ExternalId': 'x'}},
+    ])
+    def test_non_restricting_condition_fails(self, condition):
+        assert _runRole('RoleConfusedDeputy', self.K, trust=_svcTrust(condition=condition))[0] == -1
+
+    def test_action_list_and_other_actions(self):
+        both = _doc({'Effect': 'Allow', 'Principal': {'Service': 'bedrock.amazonaws.com'},
+                     'Action': ['sts:AssumeRole', 'sts:TagSession']})
+        assert _runRole('RoleConfusedDeputy', self.K, trust=both)[0] == -1
+
+    def test_sso_and_federated_roles_not_service_roles(self):
+        sso = _doc({'Effect': 'Allow', 'Principal': {'Federated': f'arn:aws:iam::{ACCOUNT}:saml-provider/AWSSSO_x_DO_NOT_DELETE'},
+                    'Action': ['sts:AssumeRoleWithSAML', 'sts:TagSession'],
+                    'Condition': {'StringEquals': {'SAML:aud': 'https://signin.aws.amazon.com/saml'}}})
+        assert _runRole('RoleConfusedDeputy', self.K, trust=sso) is None
+        mixed = _doc({'Effect': 'Allow', 'Principal': {'Service': 'states.amazonaws.com', 'AWS': f'arn:aws:iam::{ACCOUNT}:root'},
+                      'Action': 'sts:AssumeRole'})
+        assert _runRole('RoleConfusedDeputy', self.K, trust=mixed) is None
+
+
+class TestGuardrailAdminSkip:
+    K, M = 'bedrockInvokeNoGuardrailCondition', 'BedrockInvokeNoGuardrailCondition'
+
+    def test_full_admin_left_to_admin_rules(self):
+        assert _runAccount(self.M, self.K, auth=_managedAuth(ADMIN)) is None
+        assert _runAccount(self.M, self.K, auth=_inlineAuth(_doc(_allow(['*'], ['*'])))) is None
+
+    def test_conditional_star_and_bedrock_star_still_reported(self):
+        cond = _doc(_allow('*', Condition={'StringEquals': {'aws:RequestedRegion': 'us-east-1'}}))
+        assert _runAccount(self.M, self.K, auth=_managedAuth(cond))[0] == -1
+        assert _runAccount(self.M, self.K, auth=_managedAuth(_doc(_allow(['bedrock:*']))))[0] == -1
+
+    def test_notaction_grants_invoke(self):
+        na = _doc({'Effect': 'Allow', 'NotAction': 'iam:*', 'Resource': '*'})
+        assert _runAccount(self.M, self.K, auth=_managedAuth(na))[0] == -1
+        na2 = _doc({'Effect': 'Allow', 'NotAction': ['bedrock:Invoke*'], 'Resource': '*'})
+        assert _runAccount(self.M, self.K, auth=_managedAuth(na2)) is None
+
+
+def test_policy_parsing_string_or_list():
+    assert Gap.allowsPermissiveRoleAssumption(_doc(_allow(['s3:GetObject', 'sts:AssumeRole'], ['arn:aws:s3:::b', '*'])))
+    assert Gap.allowsPermissiveRoleAssumption({'Statement': _allow('sts:AssumeRole', 'arn:aws:iam::*:role/x')})
+    assert not Gap.allowsPermissiveRoleAssumption(_doc(_allow('sts:AssumeRole', [f'arn:aws:iam::{ACCOUNT}:role/x'])))
+    assert Gap.allowsMarketplaceSubscribeOnAll(_doc({'Effect': 'Allow', 'NotAction': 's3:*', 'Resource': '*'}))
+    assert not Gap.allowsMarketplaceSubscribeOnAll(_doc({'Effect': 'Allow', 'NotAction': ['aws-marketplace:*'], 'Resource': ['*']}))
+    assert Gap.grantedPaymentActions([_doc(_allow('bedrock-agentcore:*'))]) == list(Gap.PAYMENT_ACTIONS)
+    assert Gap.grantedPaymentActions([_doc(_allow('bedrock-agentcore:*'),
+                                           {'Effect': 'Deny', 'Action': 'bedrock-agentcore:ProcessPayment', 'Resource': '*'})]) \
+        == ['bedrock-agentcore:CreatePaymentSession']

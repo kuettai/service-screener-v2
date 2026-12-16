@@ -578,6 +578,40 @@ def isServiceRole(trustDoc):
 # Services AWS documents as always acting in the role's own account.
 CONFUSED_DEPUTY_EXEMPT_SERVICES = frozenset(('secretsmanager.amazonaws.com', 'eks.amazonaws.com'))
 
+# Deviation from Prowler (which flags every *.amazonaws.com principal): only
+# service principals whose own AWS docs show aws:SourceAccount / aws:SourceArn
+# in the trust policy of a role that service assumes. For other services the
+# keys are not documented for AssumeRole (e.g. Lambda execution roles:
+# docs.aws.amazon.com/lambda/latest/dg/lambda-intro-execution-role.html; EC2
+# instance roles: docs.aws.amazon.com/AWSEC2/latest/UserGuide/iam-roles-for-amazon-ec2.html
+# show only a bare ec2.amazonaws.com trust), so adding them can break the role,
+# and the IAM guide says to check each service's docs for support
+# (docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html). Flagging
+# them would put most Lambda / EC2 roles in every report.
+# shortcut: hand-kept list; add a service when its docs show the trust-policy keys.
+_DOCS = 'https://docs.aws.amazon.com/'
+SOURCE_KEY_TRUST_SERVICES = {
+    'states.amazonaws.com': _DOCS + 'step-functions/latest/dg/procedure-create-iam-role.html',
+    'codedeploy.amazonaws.com': _DOCS + 'codedeploy/latest/userguide/security_confused_deputy.html',
+    'frauddetector.amazonaws.com': _DOCS + 'frauddetector/latest/ug/confused-deputy-prevention.html',
+    'airflow.amazonaws.com': _DOCS + 'mwaa/latest/userguide/cross-service-confused-deputy-prevention.html',
+    'airflow-env.amazonaws.com': _DOCS + 'mwaa/latest/userguide/cross-service-confused-deputy-prevention.html',
+    'bedrock.amazonaws.com': _DOCS + 'bedrock/latest/userguide/cross-service-confused-deputy-prevention.html',
+    'bedrock-agentcore.amazonaws.com': _DOCS + 'bedrock-agentcore/latest/devguide/cross-service-confused-deputy-prevention.html',
+    'datasync.amazonaws.com': _DOCS + 'datasync/latest/userguide/cross-service-confused-deputy-prevention.html',
+    'scheduler.amazonaws.com': _DOCS + 'scheduler/latest/UserGuide/cross-service-confused-deputy-prevention.html',
+    'transfer.amazonaws.com': _DOCS + 'transfer/latest/userguide/confused-deputy.html',
+    'autoscaling.amazonaws.com': _DOCS + 'autoscaling/ec2/userguide/cross-service-confused-deputy-prevention.html',
+    'sagemaker.amazonaws.com': _DOCS + 'sagemaker/latest/dg/security-confused-deputy-prevention.html',
+    'appstream.amazonaws.com': _DOCS + 'appstream2/latest/developerguide/example-fleet-machine.html',
+    'dms.amazonaws.com': _DOCS + 'dms/latest/userguide/cross-service-confused-deputy-prevention.html',
+}
+
+
+def _scopableServices(services):
+    """Principals the source-scoping rules judge: '*' and the services above."""
+    return [x for x in services if x == '*' or x.strip().lower() in SOURCE_KEY_TRUST_SERVICES]
+
 # Keys under a positive operator that Prowler accepts as restricting the
 # caller (is_condition_block_restrictive, cross-account allowed).
 _RESTRICTIVE_KEYS = frozenset((
@@ -613,6 +647,12 @@ def _conditionRestrictsCaller(stmt):
     return False
 
 
+def hasScopableServiceTrust(trustDoc):
+    """True if an Allow statement trusts '*' or a SOURCE_KEY_TRUST_SERVICES
+    principal (roles trusting only other services get no result)."""
+    return any(effect(s) == 'allow' and _scopableServices(_servicePrincipals(s)) for s in statements(trustDoc))
+
+
 def confusedDeputyStatements(trustDoc):
     """Service principals of Allow assume-role statements with no condition
     that restricts the calling account / source (Prowler
@@ -626,7 +666,7 @@ def confusedDeputyStatements(trustDoc):
         if not any(a in ('sts:AssumeRole', 'sts:*', '*') for a in acts):
             continue
         services = _servicePrincipals(s)
-        crossService = [x for x in services if x == '*' or x.endswith('.amazonaws.com') or x.endswith('.amazon.com')]
+        crossService = _scopableServices(services)
         if not crossService or any(x in CONFUSED_DEPUTY_EXEMPT_SERVICES for x in services):
             continue
         if not _conditionRestrictsCaller(s):
@@ -727,7 +767,9 @@ def serviceTrustSourceScope(trustDoc):
     stmts = statements(trustDoc)
     if any(s.get('Effect') == 'Allow' and 'NotAction' in s for s in stmts):
         return 'manual'
-    service = [s for s in stmts if s.get('Effect') == 'Allow' and _grantsAssumeRole(s) and _servicePrincipals(s)]
+    # Same principal scope as confusedDeputyStatements (SOURCE_KEY_TRUST_SERVICES).
+    service = [s for s in stmts if s.get('Effect') == 'Allow' and _grantsAssumeRole(s)
+               and _scopableServices(_servicePrincipals(s))]
     if not service:
         return None
     plain = _isPlainServiceTrust(stmts)

@@ -1695,7 +1695,7 @@
 	},
 	"roleConfusedDeputy": {
 		"category": "S",
-		"^description": "{$COUNT} IAM service role(s) trust an AWS service principal (for example lambda.amazonaws.com or sns.amazonaws.com) without a condition that limits which account or resource can make the service assume the role (aws:SourceAccount, aws:SourceArn, aws:SourceOrgID ...). This is the cross-service <b>confused deputy</b> problem: a resource in another AWS account can ask the same service to act with your role. Add an aws:SourceAccount and/or aws:SourceArn condition to the trust policy. Secrets Manager and Amazon EKS are not reported because they only act in the role's own account; service-linked roles are not scanned.",
+		"^description": "{$COUNT} IAM service role(s) trust an AWS service principal (for example states.amazonaws.com or bedrock.amazonaws.com) without a condition that limits which account or resource can make the service assume the role (aws:SourceAccount, aws:SourceArn, aws:SourceOrgID ...). This is the cross-service <b>confused deputy</b> problem: a resource in another AWS account can ask the same service to act with your role. Add an aws:SourceAccount and/or aws:SourceArn condition to the trust policy. Only services whose AWS documentation shows these keys in a role trust policy are checked (for example Step Functions, Bedrock, Bedrock AgentCore, SageMaker AI, CodeDeploy, DataSync, EventBridge Scheduler, Transfer Family, DMS, MWAA). Roles for services that do not document them, such as Lambda execution roles and EC2 instance roles, are not reported, because adding the keys there can stop the service from assuming the role. Service-linked roles are not scanned.",
 		"shortDesc": "Add aws:SourceAccount / aws:SourceArn to service role trust",
 		"criticality": "H",
 		"downtime": 0,
@@ -1712,7 +1712,7 @@
 	},
 	"roleServiceTrustSourceNotScoped": {
 		"category": "S",
-		"^description": "{$COUNT} IAM role(s) trust an AWS service principal with a condition that does not tie the request to a source account. No condition pins aws:SourceAccount to a 12-digit account ID, aws:SourceArn to an ARN that names an account, or aws:SourceOrgID / aws:SourceOrgPaths to an organization. Examples: StringLike on aws:SourceAccount with a wildcard, an IfExists or ForAllValues operator without a Null \"false\" guard, or only a Null test. Another account's resource may then still get the service to assume the role. Pin aws:SourceAccount (and aws:SourceArn where the service supports it) to your own values.",
+		"^description": "{$COUNT} IAM role(s) trust an AWS service principal with a condition that does not tie the request to a source account. No condition pins aws:SourceAccount to a 12-digit account ID, aws:SourceArn to an ARN that names an account, or aws:SourceOrgID / aws:SourceOrgPaths to an organization. Examples: StringLike on aws:SourceAccount with a wildcard, an IfExists or ForAllValues operator without a Null \"false\" guard, or only a Null test. Another account's resource may then still get the service to assume the role. Pin aws:SourceAccount (and aws:SourceArn where the service supports it) to your own values. Only services whose AWS documentation shows these keys in a role trust policy are checked.",
 		"shortDesc": "Pin service trust to a source account",
 		"criticality": "M",
 		"downtime": 0,
@@ -1848,7 +1848,7 @@
 	},
 	"bedrockInvokeNoGuardrailCondition": {
 		"category": "S",
-		"^description": "{$COUNT} customer managed or inline policy(ies) allow <b>bedrock:InvokeModel</b> or <b>bedrock:InvokeModelWithResponseStream</b> without requiring the <b>bedrock:GuardrailIdentifier</b> condition key. Callers can then invoke models without any guardrail. Require the key in the Allow (StringEquals bedrock:GuardrailIdentifier), or add a Deny for requests where the key is missing. AWS managed policies are not reported, and Action \"*\" policies are reported too.",
+		"^description": "{$COUNT} customer managed or inline policy(ies) allow <b>bedrock:InvokeModel</b> or <b>bedrock:InvokeModelWithResponseStream</b> without requiring the <b>bedrock:GuardrailIdentifier</b> condition key. Callers can then invoke models without any guardrail. Require the key in the Allow (StringEquals bedrock:GuardrailIdentifier), or add a Deny for requests where the key is missing. AWS managed policies are not reported. Full administrator policies (Action \"*\" on Resource \"*\" without a condition) are left to the administrator access checks.",
 		"shortDesc": "Require a guardrail on Bedrock model invocation",
 		"criticality": "H",
 		"downtime": 0,

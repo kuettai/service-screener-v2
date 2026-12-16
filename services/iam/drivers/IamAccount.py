@@ -3291,8 +3291,13 @@ class IamAccount(IamCommon):
         """Prowler bedrock_guardrail_iam_condition_enforcement_enabled:
         policies that allow bedrock:InvokeModel* on Bedrock resources without
         requiring bedrock:GuardrailIdentifier. Policies granting neither
-        operation are not in scope; AWS managed policies are skipped."""
+        operation are not in scope; AWS managed policies are skipped.
+        Full-administrator policies are left to FullAdminAccess /
+        InlinePolicyFullAdminAccess (as in _checkWorkloadRoleCanEscalate),
+        so an Action "*" policy is not reported twice (Prowler reports it)."""
         def evaluate(doc):
+            if IamPolicyHelpers.isFullAdmin(Gap.parseDoc(doc)):
+                return None
             granted, unenforced = Gap.guardrailEnforcement(doc)
             if not granted:
                 return None

@@ -284,9 +284,12 @@ class IamRole(IamCommon):
         """Prowler iam_role_cross_service_confused_deputy_prevention: a
         service role trusting an AWS service principal without a condition
         on the calling account / source (aws:SourceAccount, aws:SourceArn,
-        aws:SourceOrgID ...). Secrets Manager and EKS are exempt (they only
-        act in the role's own account). Service-linked roles are not scanned."""
-        if not self._isServiceRole():
+        aws:SourceOrgID ...). Only principals in
+        Gap.SOURCE_KEY_TRUST_SERVICES are judged (services whose docs show the
+        keys in a role trust policy); Lambda / EC2 roles are not reported.
+        Secrets Manager and EKS are exempt (they only act in the role's own
+        account). Service-linked roles are not scanned."""
+        if not self._isServiceRole() or not Gap.hasScopableServiceTrust(self._trustPolicy()):
             return
         found = Gap.confusedDeputyStatements(self._trustPolicy())
         if found:
