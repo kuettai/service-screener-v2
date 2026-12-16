@@ -71,6 +71,20 @@ def test_find_secrets_in_pairs_names_and_values():
     _noValues(found)
 
 
+def test_references_and_common_non_secret_values_not_flagged():
+    assert findSecretsInPairs([
+        ('TaskToken', '$$.Task.Token'),                 # Step Functions context object
+        ('authToken', '${stageVariables.token}'),       # API Gateway reference
+        ('--db_password', '$DB_PASSWORD'),              # env var
+        ('RequestId', '3f2504e0-4f89-11d3-9a0c-0305e82c3301'),
+        ('config', 'eyJhIjogMSwgImIiOiAyfQ=='),         # base64 JSON config
+        ('RoleArn', 'arn:aws:iam::111122223333:role/x'),
+        ('SecretArn', 'arn:aws:secretsmanager:us-east-1:111122223333:secret:prod/db-AbCdEf'),
+        ('--secret_name', 'prod/db/creds'),
+        ('TokenEndpoint', 'https://auth.example.com/oauth2/token'),
+    ]) == []
+
+
 def test_password_label_not_duplicated():
     assert findSecretsInPairs([('password', f'password={PASSWORD}')]) == [('password', ['password literal'])]
 

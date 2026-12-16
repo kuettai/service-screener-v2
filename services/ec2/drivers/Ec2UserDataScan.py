@@ -81,7 +81,10 @@ def findSecretsInPairs(pairs):
             continue
         labels = findSecrets(value)
         word = secretNameWord(key)
-        if word and not _looksLikeNonSecretValue(word, value) and f'{word} literal' not in labels:
+        ## '$VAR', '${stageVariables.x}', '$$.Task.Token': a reference, not a literal
+        ## (same rule as the 'password literal' pattern above).
+        isRef = value.lstrip().startswith('$')
+        if word and not isRef and not _looksLikeNonSecretValue(word, value) and f'{word} literal' not in labels:
             labels.append(f'{word} literal')
         if labels:
             out.append((key, labels))
