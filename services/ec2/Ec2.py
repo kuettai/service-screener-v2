@@ -935,13 +935,14 @@ class Ec2(Service):
                     objs[f"EBSSnapshot::{snap['SnapshotId']}"] = obj.getInfo()
 
         # Launch template user data
-        if self._ruleSelected('ec2UserDataSecrets'):
+        ltKeys = [k for k in ('ec2UserDataSecrets', 'ec2LaunchTemplatePublicIp') if self._ruleSelected(k)]
+        if ltKeys:
             try:
                 templates = self.getLaunchTemplates()
             except botocore.exceptions.ClientError as e:
                 code = e.response['Error']['Code']
                 _warn("Unable to list launch templates ({})".format(code))
-                objs["LaunchTemplate::unavailable"] = {'results': {'ec2UserDataSecrets': [0, f"Unable to evaluate ({code})"]}, 'info': {}}
+                objs["LaunchTemplate::unavailable"] = {'results': {k: [0, f"Unable to evaluate ({code})"] for k in ltKeys}, 'info': {}}
                 templates = []
             for lt in templates:
                 _pi('EC2::Launch Template', lt['LaunchTemplateId'])
