@@ -1953,7 +1953,7 @@
 	},
 	"tgwAutoAcceptSharedAttachments": {
 		"category": "S",
-		"^description": "Transit gateway auto-accept: {$COUNT} transit gateway(s) automatically accept attachment requests from the accounts they are shared with. Any VPC in those accounts can then join your network without review. Turn off AutoAcceptSharedAttachments and accept each attachment explicitly.",
+		"^description": "Transit gateway auto-accept: in {$COUNT} region(s), transit gateway(s) automatically accept attachment requests from the accounts they are shared with. Any VPC in those accounts can then join your network without review. Turn off AutoAcceptSharedAttachments and accept each attachment explicitly.",
 		"downtime": 0,
 		"slowness": 0,
 		"additionalCost": 0,
@@ -1970,7 +1970,7 @@
 	},
 	"clientVpnConnectionLoggingDisabled": {
 		"category": "SO",
-		"^description": "Client VPN connection logging: {$COUNT} Client VPN endpoint(s) do not log client connections. Without connection logs you cannot tell who connected, from where and when, which slows down incident response. Turn on connection logging to a CloudWatch Logs log group.",
+		"^description": "Client VPN connection logging: in {$COUNT} region(s), Client VPN endpoint(s) do not log client connections. Without connection logs you cannot tell who connected, from where and when, which slows down incident response. Turn on connection logging to a CloudWatch Logs log group.",
 		"downtime": 0,
 		"slowness": 0,
 		"additionalCost": 1,
@@ -1987,7 +1987,7 @@
 	},
 	"vpcEndpointServiceOpenPrincipal": {
 		"category": "S",
-		"^description": "Endpoint service open to all: {$COUNT} VPC endpoint service(s) (PrivateLink) allow principal '*', so any AWS account can request a connection. Allow only the accounts, roles or organizations that need the service, and keep acceptance required. Services shared only with named accounts are reported as INFO for review.",
+		"^description": "Endpoint service open to all: in {$COUNT} region(s), VPC endpoint service(s) (PrivateLink) allow principal '*', so any AWS account can request a connection. Allow only the accounts, roles or organizations that need the service, and keep acceptance required. Services shared only with named accounts are reported as INFO for review.",
 		"downtime": 0,
 		"slowness": 0,
 		"additionalCost": 0,

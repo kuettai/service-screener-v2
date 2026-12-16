@@ -123,10 +123,14 @@ class Ec2VpcEndpoint(Evaluator):
     def _checkVpcEndpointSingleAz(self):
         """Prowler vpc_endpoint_multi_az_enabled: an Interface endpoint with
         fewer than two subnets (AWS allows one per AZ) loses connectivity when
-        that AZ fails. Other endpoint types have no subnets."""
+        that AZ fails. Other endpoint types have no subnets. Endpoints an AWS
+        service created for you (RequesterManaged, e.g. GuardDuty) are skipped:
+        you cannot change their subnets."""
         key = 'vpcEndpointSingleAz'
         ep = self.endpoint
         if ep.get('VpcEndpointType') != 'Interface' or str(ep.get('State', '')).lower() in INACTIVE_STATES:
+            return
+        if ep.get('RequesterManaged'):
             return
         subnets = ep.get('SubnetIds') or []
         if len(subnets) > 1:

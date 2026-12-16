@@ -116,6 +116,16 @@ def test_sg_ingress_from_public_ip():
     assert run([_perm('tcp', 22, v4=['54.240.196.186/32'])], inUsed='False') is None
 
 
+def test_sg_ingress_from_public_ip_mixed_rule_and_cgnat():
+    run = lambda perms: _run(Ec2SecGroup(_sg(perms), None),
+                             '_checkSgIngressFromPublicIp').get('sgIngressFromPublicIp')
+    # one rule with 0.0.0.0/0 and a specific public IP: Prowler FAILs on the specific IP
+    res = run([_perm('tcp', 443, v4=['0.0.0.0/0', '203.0.113.0/24', '52.94.0.10/32'])])
+    assert res[0] == -1 and '52.94.0.10/32' in res[1] and '203.0.113.0/24' not in res[1]
+    # carrier-grade NAT and link-local are not public
+    assert run([_perm('tcp', 22, v4=['100.64.0.0/10', '169.254.0.0/16'])])[0] == 1
+
+
 # --------------------------------------------------------------------------- #
 # Ec2VpcEndpoint / Ec2VpnConnection
 # --------------------------------------------------------------------------- #
@@ -131,6 +141,13 @@ def test_vpc_endpoint_single_az():
     assert run(_endpoint(['subnet-a', 'subnet-b']))[0] == 1
     assert run(_endpoint(['subnet-a'], epType='Gateway')) is None
     assert run(_endpoint(['subnet-a'], state='deleted')) is None
+
+
+def test_vpc_endpoint_single_az_skips_requester_managed():
+    run = lambda ep: _run(Ec2VpcEndpoint(ep, True), '_checkVpcEndpointSingleAz').get('vpcEndpointSingleAz')
+    managed = dict(_endpoint(['subnet-a']), RequesterManaged=True)
+    assert run(managed) is None
+    assert run(dict(_endpoint(['subnet-a']), RequesterManaged=False))[0] == -1
 
 
 def _vpn(statuses, state='available'):
