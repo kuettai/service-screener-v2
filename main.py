@@ -135,7 +135,7 @@ def process_custom_pages(customPage, services, disable_custom_pages):
 def run_content_enrichment(enable_enrichment, enrichment_categories, enrichment_timeout, serviceStat, contexts):
     """Fetch and process AWS content enrichment data for the Cloudscape UI"""
     if not enable_enrichment:
-        _info("Content enrichment skipped (Cloudscape UI not built)")
+        _info("Content enrichment skipped (Cloudscape UI not built, or --disable-content-enrichment 1)")
         Config.set('enriched_content_data', '{"contentData": {}, "metadata": {}, "userPreferences": {}}')
         Config.set('content_enrichment_enabled', False)
         return
@@ -230,6 +230,7 @@ def main():
     suppress_file = _cli_options['suppress_file']
     sequential = _cli_options['sequential']
     disable_custom_pages = _cli_options['disable_custom_pages']
+    disable_enrichment = _cli_options['disable_content_enrichment'] in _C.CLI_TRUE_KEYWORD_ARRAY or _cli_options['disable_content_enrichment'] is True
     resume = _cli_options['resume']
 
     # print(crossAccounts)
@@ -244,7 +245,7 @@ def main():
 
     # Content enrichment feeds the Cloudscape UI, so it runs when that UI is built.
     from utils.OutputGenerator import OutputGenerator
-    enable_enrichment = OutputGenerator.hasCloudscapeBuild()
+    enable_enrichment = OutputGenerator.hasCloudscapeBuild() and not disable_enrichment
     enrichment_categories = "security-reliability,ai-ml-genai,best-practices"
     enrichment_timeout = 30
 

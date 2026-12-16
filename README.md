@@ -24,6 +24,10 @@ The Cloudscape UI is built once during setup (see [Installing service-screener V
 
 `--beta` is no longer needed. It is ignored, prints a warning, and will be removed in a future release.
 
+The scan does not rebuild the Cloudscape UI. After you update the code (`git pull`), rebuild it; the scan prints a warning when the build is older than the UI source.
+
+The best practices and security insights come from AWS blog RSS feeds, fetched during the scan. To skip that (offline or no-egress environments), add `--disable-content-enrichment 1`.
+
 ### Standard Features (Always Enabled):
 - **⚡ Concurrent Mode**: Parallel check execution for better performance (use `--sequential` to disable)
 - **📊 Enhanced TA Data**: Advanced Trusted Advisor data generation

@@ -12,6 +12,7 @@ import subprocess
 import sys
 
 import pytest
+import requests
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 sys.path.insert(0, ROOT)
@@ -23,7 +24,7 @@ from utils.OutputGenerator import OutputGenerator  # noqa: E402
 from services.PageBuilder import PageBuilder  # noqa: E402
 
 ACCOUNT = '111122223333'
-CS_HTML = '<html><head></head><body>CLOUDSCAPE</body></html>'
+CS_HTML = '<html><head><script type="module">app()</script></head><body>CLOUDSCAPE</body></html>'
 LTE_HTML = '<html>ADMINLTE</html>'
 _MISSING = object()
 
@@ -121,6 +122,59 @@ def test_embed_failure_keeps_adminlte_as_index(env, monkeypatch):
     assert not (out / 'index-legacy.html').exists()
 
 
+@pytest.mark.parametrize('broken', ['', '<html><head><script>cut'])
+def test_incomplete_build_keeps_adminlte_as_index(env, broken):
+    root, out, warnings = env
+    _build(root)
+    (root / 'cloudscape-ui' / 'dist' / 'index.html').write_text(broken)
+    gen = OutputGenerator()
+    gen.generate({}, ['us-east-1'])
+
+    assert gen.cloudscape_generated is False
+    assert (out / 'index.html').read_text() == LTE_HTML
+    assert not (out / 'index-legacy.html').exists()
+    assert any('looks incomplete' in w for w in warnings)
+
+
+def _age(path, seconds):
+    t = os.path.getmtime(path) - seconds
+    os.utime(path, (t, t))
+
+
+def test_fresh_build_prints_no_stale_warning(env):
+    root, out, warnings = env
+    src = root / 'cloudscape-ui' / 'src' / 'components'
+    src.mkdir(parents=True)
+    (src / 'App.jsx').write_text('x')
+    (root / 'cloudscape-ui' / 'package.json').write_text('{}')
+    _age(src / 'App.jsx', 100)
+    _age(root / 'cloudscape-ui' / 'package.json', 100)
+    _build(root)
+    OutputGenerator().generate({}, ['us-east-1'])
+    assert OutputGenerator.STALE_BUILD_WARNING not in warnings
+    assert warnings == []
+
+
+@pytest.mark.parametrize('changed', ['src/components/App.jsx', 'package.json'])
+def test_source_newer_than_build_prints_one_stale_warning(env, changed):
+    root, out, warnings = env
+    ui = root / 'cloudscape-ui'
+    _build(root)
+    _age(ui / 'dist' / 'index.html', 100)
+    path = ui / changed
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('new')
+    gen = OutputGenerator()
+    gen.generate({}, ['us-east-1'])
+    assert warnings == [OutputGenerator.STALE_BUILD_WARNING]
+    assert gen.cloudscape_generated is True  # still uses the old build
+
+
+def test_no_build_is_never_stale(env):
+    root, out, warnings = env
+    assert OutputGenerator.isCloudscapeBuildStale() is False
+
+
 def _load(argv, monkeypatch, capsys):
     monkeypatch.setattr(sys, 'argv', ['main.py'] + argv)
     args = ArguParser.Load()
@@ -137,6 +191,34 @@ def test_beta_is_a_deprecated_no_op(value, monkeypatch, capsys):
     assert out.err.strip() == ArguParser.BETA_DEPRECATION
     assert '--beta is no longer needed; Cloudscape is now the default' in out.err
     assert 'beta' not in baseOut.err
+
+
+def test_bare_beta_is_a_deprecated_no_op(monkeypatch, capsys):
+    base, _ = _load(['--regions', 'us-east-1'], monkeypatch, capsys)
+    args, out = _load(['--regions', 'us-east-1', '--beta'], monkeypatch, capsys)
+    assert args == base
+    assert out.err.strip() == ArguParser.BETA_DEPRECATION
+
+
+@pytest.mark.parametrize('argv,want', [([], False), (['--disable-content-enrichment', '1'], '1')])
+def test_content_enrichment_can_be_turned_off(argv, want, monkeypatch, capsys):
+    args, _ = _load(['--regions', 'us-east-1'] + argv, monkeypatch, capsys)
+    assert args['disable_content_enrichment'] == want
+
+
+def test_enrichment_connect_timeout_is_short(monkeypatch):
+    from utils.ContentEnrichment.content_aggregator import ContentAggregator
+    agg = ContentAggregator(timeout=30, max_retries=1)
+    seen = {}
+
+    def fakeGet(url, timeout):
+        seen['timeout'] = timeout
+        raise requests.exceptions.ConnectionError('offline')
+
+    monkeypatch.setattr(agg.session, 'get', fakeGet)
+    with pytest.raises(Exception):
+        agg.fetch_content('https://aws.amazon.com/blogs/security/feed/', 30)
+    assert seen['timeout'] == (5, 30)
 
 
 def test_beta_help_says_deprecated():

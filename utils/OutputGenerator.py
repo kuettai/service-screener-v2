@@ -41,6 +41,38 @@ class OutputGenerator:
     def hasCloudscapeBuild():
         return os.path.isfile(OutputGenerator.cloudscapeBuildPath())
 
+    # Files whose change needs a UI rebuild; src/ is walked as a whole.
+    CLOUDSCAPE_SOURCES = ('src', 'package.json', 'package-lock.json', 'index.html', 'vite.config.js')
+
+    STALE_BUILD_WARNING = (
+        "Cloudscape UI build is older than its source (did you update the code?). "
+        "Rebuild it: cd cloudscape-ui && npm install && npm run build && cd .."
+    )
+
+    @staticmethod
+    def isCloudscapeBuildStale():
+        """True when a file in CLOUDSCAPE_SOURCES is newer than the dist build.
+        A scan no longer runs npm, so after `git pull` the build can be old."""
+        ui = os.path.join(_C.ROOT_DIR, 'cloudscape-ui')
+        try:
+            built = os.path.getmtime(OutputGenerator.cloudscapeBuildPath())
+        except OSError:
+            return False
+        for name in OutputGenerator.CLOUDSCAPE_SOURCES:
+            path = os.path.join(ui, name)
+            if os.path.isfile(path):
+                if os.path.getmtime(path) > built:
+                    return True
+                continue
+            for dirpath, _dirs, files in os.walk(path):
+                for f in files:
+                    try:
+                        if os.path.getmtime(os.path.join(dirpath, f)) > built:
+                            return True
+                    except OSError:
+                        pass
+        return False
+
     def __init__(self):
         self.cloudscape_generated = False
         self.contexts = None
@@ -77,6 +109,9 @@ class OutputGenerator:
         if not self.hasCloudscapeBuild():
             _warn(self.CLOUDSCAPE_BUILD_HINT)
             return
+
+        if self.isCloudscapeBuildStale():
+            _warn(self.STALE_BUILD_WARNING)
 
         _info("Generating Cloudscape UI (index.html); AdminLTE moves to index-legacy.html...")
         self.cloudscape_generated = self._publish_cloudscape()
@@ -496,6 +531,10 @@ class OutputGenerator:
         # Read HTML
         with open(source_html, 'r', encoding='utf-8') as f:
             html_content = f.read()
+        # An empty or cut-off build would give a blank report with no data.
+        if '</head>' not in html_content:
+            raise ValueError(f"Built HTML looks incomplete (no </head>): {source_html}. "
+                             "Rebuild it: cd cloudscape-ui && npm run build")
         
         # Read JSON
         with open(json_file, 'r', encoding='utf-8') as f:
