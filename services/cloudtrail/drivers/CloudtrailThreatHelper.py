@@ -27,7 +27,12 @@ from services.cloudtrail.drivers.CloudtrailHelper import errCode
 LOOKBACK_MINUTES = 1440     # Prowler default window: 24 hours
 PAGE_SIZE = 50              # LookupEvents maximum
 PAGE_INTERVAL_SECONDS = 0.55  # stay under 2 requests/second/Region
-DEADLINE_SECONDS = 8.0      # whole sampling budget per Region
+DEADLINE_SECONDS = 8.0      # no call starts after this, per Region
+# Socket timeouts of the LookupEvents client (Cloudtrail._noRetryConfig), so one
+# slow call cannot stretch the budget by botocore's 60 s defaults.
+# Worst case per Region: DEADLINE_SECONDS + CONNECT + READ = 13 s.
+CONNECT_TIMEOUT_SECONDS = 2
+READ_TIMEOUT_SECONDS = 3
 
 SCANS = (
     ('all', None, 300),
@@ -139,12 +144,13 @@ def sampleEvents(client, now, sleep=time.sleep, clock=time.monotonic):
         if attr:
             kwargs['LookupAttributes'] = [attr]
         while True:
-            if clock() - began > DEADLINE_SECONDS:
-                out['stopped'] = 'deadline'
-                break
             if not first:
                 sleep(PAGE_INTERVAL_SECONDS)
             first = False
+            ## Checked after the pause, so no call starts past the deadline.
+            if clock() - began > DEADLINE_SECONDS:
+                out['stopped'] = 'deadline'
+                break
             try:
                 resp = client.lookup_events(**kwargs)
             except botocore.exceptions.ClientError as e:

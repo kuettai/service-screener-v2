@@ -8,6 +8,7 @@ from botocore.config import Config as bConfig
 from services.Service import Service
 from services.cloudtrail.drivers.CloudtrailCommon import CloudtrailCommon
 from services.cloudtrail.drivers.CloudtrailAccount import CloudtrailAccount
+from services.cloudtrail.drivers import CloudtrailThreatHelper as threat
 
 from utils.Tools import _pi
 
@@ -53,7 +54,9 @@ class Cloudtrail(Service):
         
     
     def _noRetryConfig(self):
-        noRetry = bConfig(retries={'mode': 'standard', 'max_attempts': 1})
+        noRetry = bConfig(retries={'mode': 'standard', 'max_attempts': 1},
+                          connect_timeout=threat.CONNECT_TIMEOUT_SECONDS,
+                          read_timeout=threat.READ_TIMEOUT_SECONDS)
         return self.bConfig.merge(noRetry) if self.bConfig else noRetry
 
     def advise(self):
