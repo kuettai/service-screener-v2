@@ -31,7 +31,7 @@ class BedrockAgent(Evaluator):
         self.agentClient = agentClient
         self.iamClient = iamClient
         # roleIndex: {roleArn: [(agentArn, agentName)]} over every agent in the
-        # region (draft + deployed versions); None when not built.
+        # region (working draft role only); None when not built.
         self.roleIndex = roleIndex
         self.roleIndexGaps = roleIndexGaps or []
 
@@ -235,16 +235,9 @@ class BedrockAgent(Evaluator):
             self.results[key] = [0, "Unable to evaluate (execution role not readable)"]
             return
         myArn = self.agent.get('agentArn') or self.agent.get('agentId')
-        versionRoles = self.agent.get('_versionRoleArns') or {}
-        held = {draftRole} | {r for r in versionRoles.values() if r}
-        shared = sorted(r for r in held if len(self.roleIndex.get(r, [])) >= 2)
-        if shared:
-            role = shared[0]
-            others = sorted(n for a, n in self.roleIndex[role] if a != myArn)
-            via = ''
-            if role != draftRole:
-                via = f" (through deployed version {sorted(v for v, r in versionRoles.items() if r == role)[0]})"
-            self.results[key] = [-1, f"Role {role}{via} is also used by: {', '.join(others)}"]
+        if len(self.roleIndex.get(draftRole, [])) >= 2:
+            others = sorted(n for a, n in self.roleIndex[draftRole] if a != myArn)
+            self.results[key] = [-1, f"Role {draftRole} is also used by: {', '.join(others)}"]
         elif self.roleIndexGaps:
             self.results[key] = [0, "Not shared with any readable agent, but could not read: "
                                     + ', '.join(self.roleIndexGaps)]

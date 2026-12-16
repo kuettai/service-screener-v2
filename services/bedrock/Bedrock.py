@@ -13,8 +13,6 @@ from services.bedrock.drivers.BedrockAgentCore import BedrockAgentCore
 from services.bedrock.drivers.BedrockCustomModel import BedrockCustomModel
 from services.bedrock.drivers.BedrockImportedModel import BedrockImportedModel
 from services.bedrock.drivers.BedrockInvocationJob import BedrockInvocationJob
-from services.bedrock.drivers.BedrockPrompt import BedrockPrompt
-from services.bedrock.drivers.BedrockFlow import BedrockFlow
 
 
 class Bedrock(Service):
@@ -34,13 +32,9 @@ class Bedrock(Service):
 
     # Cap to avoid pathological costs on accounts with very large agent fleets.
     AGENT_VERSION_LIST_LIMIT = 20
-    # Deployed versions (routed to by an active alias) read per agent for the
-    # shared-role check.
-    AGENT_ROUTED_VERSION_LIMIT = 10
-    # Custom/imported models, batch inference jobs, prompts and flows: only the
-    # most recent RESOURCE_LIST_LIMIT of each are evaluated per region.
+    # Custom/imported models, batch inference jobs and prompts: only the most
+    # recent RESOURCE_LIST_LIMIT of each are listed per region.
     RESOURCE_LIST_LIMIT = 100
-    ALIAS_TRANSITIONAL_STATUSES = {'CREATING', 'UPDATING'}
 
     def __init__(self, region):
         super().__init__(region)
@@ -86,8 +80,7 @@ class Bedrock(Service):
             'customModels': [],
             'importedModels': [],
             'invocationJobs': [],
-            'prompts': None,     # None = could not be listed
-            'flows': [],
+            'prompts': None,     # list summaries only; None = could not be listed
         }
 
         self._collectAgents(resources)
@@ -96,12 +89,12 @@ class Bedrock(Service):
         self._collectLoggingConfig(resources)
         self._collectAgentCore(resources)
         self._collectModelsAndJobs(resources)
-        self._collectPromptsAndFlows(resources)
+        self._collectPrompts(resources)
 
         return resources
 
     # ------------------------------------------------------------------ #
-    # Custom / imported models, batch inference jobs, prompts, flows
+    # Custom / imported models, batch inference jobs, prompt list
     # ------------------------------------------------------------------ #
     def _listCapped(self, client, op, key, label, **kwargs):
         """Paginate op, keeping at most RESOURCE_LIST_LIMIT items.
@@ -161,63 +154,14 @@ class Bedrock(Service):
             bc, 'list_model_invocation_jobs', 'invocationJobSummaries', 'model invocation jobs',
             **newest) or []
 
-    # get_prompt and get_flow also return prompt templates. Only these
-    # metadata fields are kept; the text is dropped as soon as the call returns.
-    PROMPT_KEEP = ('name', 'id', 'arn', 'version', 'customerEncryptionKeyArn')
-    FLOW_KEEP = ('name', 'id', 'arn', 'status')
-
-    @classmethod
-    def _promptMetadata(cls, detail):
-        return {k: detail[k] for k in cls.PROMPT_KEEP if k in detail}
-
-    @classmethod
-    def _flowStructure(cls, definition):
-        """Node names, types and guardrail settings only (no prompt templates)."""
-        nodes = []
-        for node in (definition or {}).get('nodes') or []:
-            cfg = node.get('configuration') or {}
-            keep = {}
-            if 'prompt' in cfg:
-                p = cfg.get('prompt') or {}
-                keep['prompt'] = {'guardrailConfiguration': p.get('guardrailConfiguration')}
-            if 'knowledgeBase' in cfg:
-                kb = cfg.get('knowledgeBase') or {}
-                keep['knowledgeBase'] = {'modelId': kb.get('modelId'),
-                                         'guardrailConfiguration': kb.get('guardrailConfiguration')}
-            if 'loop' in cfg:
-                loopDef = (cfg.get('loop') or {}).get('definition')
-                keep['loop'] = {'definition': cls._flowStructure(loopDef)}
-            nodes.append({'name': node.get('name'), 'type': node.get('type'), 'configuration': keep})
-        return {'nodes': nodes}
-
-    @classmethod
-    def _flowMetadata(cls, detail):
-        out = {k: detail[k] for k in cls.FLOW_KEEP if k in detail}
-        if detail.get('definition') is not None:
-            out['definition'] = cls._flowStructure(detail['definition'])
-        return out
-
-    def _collectPromptsAndFlows(self, resources):
-        ac = self.agentClient
-        summaries = self._listCapped(ac, 'list_prompts', 'promptSummaries', 'prompts')
-        if summaries is not None:
-            prompts = []
-            for s in summaries:
-                pid = s.get('id')
-                if not pid:
-                    continue
-                detail = self._getDetail(ac.get_prompt, f'get_prompt({pid})', promptIdentifier=pid)
-                prompts.append(self._promptMetadata(detail) if detail is not None
-                               else dict(self._promptMetadata(s), _detailMissing=True))
-            resources['prompts'] = prompts
-
-        for s in self._listCapped(ac, 'list_flows', 'flowSummaries', 'flows') or []:
-            fid = s.get('id')
-            if not fid:
-                continue
-            detail = self._getDetail(ac.get_flow, f'get_flow({fid})', flowIdentifier=fid)
-            if detail is not None:   # no definition = unknown, not compliant (Prowler skips)
-                resources['flows'].append(self._flowMetadata(detail))
+    def _collectPrompts(self, resources):
+        """ListPrompts summaries only (name/id/arn/version), for
+        bedrockNoPromptManagement. Metadata-only rule: GetPrompt and GetFlow
+        return prompt templates, so they are never called (Prowler
+        bedrock_prompt_encrypted_with_cmk and bedrock_flow_guardrail_enabled
+        are excluded for that reason; see lane-notes/L4.md)."""
+        resources['prompts'] = self._listCapped(
+            self.agentClient, 'list_prompts', 'promptSummaries', 'prompts')
 
     def _collectAgents(self, resources):
         try:
@@ -281,47 +225,7 @@ class Bedrock(Service):
 
         agent['_actionGroups'] = actionGroups
         agent['_versions'] = versions
-        agent['_versionRoleArns'], agent['_versionRolesComplete'] = self._agentVersionRoles(agentId)
         return agent
-
-    @classmethod
-    def _aliasActive(cls, alias):
-        return (alias.get('aliasInvocationState') != 'REJECT_INVOCATIONS'
-                and alias.get('agentAliasStatus') == 'PREPARED')
-
-    def _agentVersionRoles(self, agentId):
-        """Execution role of each numbered version an ACTIVE alias routes to.
-        A deployed version keeps the role it was cut with, so it can share a
-        role the draft no longer has. Returns ({version: roleArn}, complete)."""
-        routed = set()
-        complete = True
-        try:
-            for page in self.agentClient.get_paginator('list_agent_aliases').paginate(agentId=agentId):
-                for alias in page.get('agentAliasSummaries', []):
-                    if alias.get('agentAliasStatus') in self.ALIAS_TRANSITIONAL_STATUSES:
-                        complete = False
-                        continue
-                    if not self._aliasActive(alias):
-                        continue
-                    for route in alias.get('routingConfiguration') or []:
-                        v = route.get('agentVersion')
-                        if v and v != 'DRAFT':   # DRAFT role comes from get_agent
-                            routed.add(v)
-        except botocore.exceptions.ClientError as e:
-            self._logClientError(f'list_agent_aliases({agentId})', e)
-            return {}, False
-
-        roles = {}
-        for v in sorted(routed)[:self.AGENT_ROUTED_VERSION_LIMIT]:
-            resp = self._getDetail(self.agentClient.get_agent_version,
-                                   f'get_agent_version({agentId},{v})', agentId=agentId, agentVersion=v)
-            if resp is None:
-                complete = False
-                continue
-            roles[v] = (resp.get('agentVersion') or {}).get('agentResourceRoleArn')
-        if len(routed) > self.AGENT_ROUTED_VERSION_LIMIT:
-            complete = False
-        return roles, complete
 
     def _collectGuardrails(self, resources):
         try:
@@ -696,13 +600,11 @@ class Bedrock(Service):
             except Exception as e:
                 print(f"Error processing Bedrock knowledge base {kb.get('knowledgeBaseId')}: {e}")
 
-        # Custom / imported models, batch inference jobs, prompts, flows
+        # Custom / imported models, batch inference jobs
         perResource = [
             ('customModels', 'CustomModel', BedrockCustomModel, 'modelName'),
             ('importedModels', 'ImportedModel', BedrockImportedModel, 'modelName'),
             ('invocationJobs', 'InvocationJob', BedrockInvocationJob, 'jobName'),
-            ('prompts', 'Prompt', BedrockPrompt, 'name'),
-            ('flows', 'Flow', BedrockFlow, 'name'),
         ]
         for resKey, label, driver, nameKey in perResource:
             for item in resources.get(resKey) or []:
@@ -775,23 +677,23 @@ class Bedrock(Service):
     # ------------------------------------------------------------------ #
     @staticmethod
     def _agentRoleIndex(resources):
-        """{roleArn: [(agentArn, agentName)]} over the draft role and the roles
-        of deployed versions of every agent, plus a list of gaps (agents whose
-        role or deployed versions could not be read)."""
+        """{roleArn: [(agentArn, agentName)]} over the draft (get_agent) role of
+        every agent, plus a list of gaps (agents whose role could not be read).
+        shortcut: deployed-version roles are not indexed, because the only API
+        that returns them (GetAgentVersion) also returns the agent's
+        instructions and prompt templates (metadata-only rule). Upgrade if a
+        metadata-only API for version roles appears."""
         index = {}
         gaps = list(resources.get('agentsUnreadable') or [])
         for agent in resources.get('agents') or []:
             name = agent.get('agentName') or agent.get('agentId', 'unknown')
             entry = (agent.get('agentArn') or agent.get('agentId'), name)
-            roles = {agent.get('agentResourceRoleArn')}
-            roles.update((agent.get('_versionRoleArns') or {}).values())
-            for role in roles:
-                if role and entry not in index.setdefault(role, []):
+            role = agent.get('agentResourceRoleArn')
+            if role:
+                if entry not in index.setdefault(role, []):
                     index[role].append(entry)
-            if not agent.get('agentResourceRoleArn'):
+            else:
                 gaps.append(f"the execution role of {name}")
-            if not agent.get('_versionRolesComplete', True):
-                gaps.append(f"deployed versions of {name}")
         return index, sorted(set(gaps))
 
     def _logClientError(self, where, error):

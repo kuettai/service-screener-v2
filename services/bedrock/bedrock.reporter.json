@@ -822,7 +822,7 @@
 	},
 	"bedrockAgentRoleShared": {
 		"category": "S",
-		"^description": "{$COUNT} Bedrock agent(s) share their execution role with another agent (on the working draft or on a version an active alias routes to). Each sharing agent then holds the union of the permissions every sharer needs, and CloudTrail cannot attribute an action to one agent.",
+		"^description": "{$COUNT} Bedrock agent(s) share their working-draft execution role with another agent. Each sharing agent then holds the union of the permissions every sharer needs, and CloudTrail cannot attribute an action to one agent.",
 		"shortDesc": "Give each Bedrock agent its own execution role",
 		"criticality": "H",
 		"downtime": 0,
@@ -884,39 +884,6 @@
 		"remediation": null,
 		"remediation_risk": null,
 		"remediation_doc": "https://docs.aws.amazon.com/bedrock/latest/userguide/batch-inference.html"
-	},
-	"bedrockPromptNoCMK": {
-		"category": "S",
-		"^description": "{$COUNT} Bedrock Prompt Management prompt(s) are not encrypted with a customer-managed KMS key. Prompt templates often hold business logic and system instructions; a CMK lets you control and audit who can read them.",
-		"shortDesc": "Encrypt Bedrock prompts with a customer-managed KMS key",
-		"criticality": "M",
-		"downtime": 0,
-		"slowness": 0,
-		"additionalCost": 1,
-		"needFullTest": 0,
-		"ref": [
-			"[Encryption of Prompt Management resources]<https://docs.aws.amazon.com/bedrock/latest/userguide/encryption-prompt-management.html>"
-		],
-		"remediation": null,
-		"remediation_risk": null,
-		"remediation_doc": "https://docs.aws.amazon.com/bedrock/latest/userguide/encryption-prompt-management.html"
-	},
-	"bedrockFlowNodeNoGuardrail": {
-		"category": "S",
-		"^description": "{$COUNT} Bedrock Flow(s) have prompt nodes, or knowledge base nodes that generate a response, with no guardrail attached. Model output from those nodes is not filtered for harmful content, prompt attacks or sensitive data. Retrieve-only knowledge base nodes are not flagged.",
-		"shortDesc": "Attach a guardrail to every prompt node in Bedrock Flows",
-		"criticality": "H",
-		"downtime": 0,
-		"slowness": 0,
-		"additionalCost": 1,
-		"needFullTest": 1,
-		"ref": [
-			"[Node types in a flow]<https://docs.aws.amazon.com/bedrock/latest/userguide/flows-nodes.html>",
-			"[Amazon Bedrock Guardrails]<https://docs.aws.amazon.com/bedrock/latest/userguide/guardrails.html>"
-		],
-		"remediation": null,
-		"remediation_risk": null,
-		"remediation_doc": "https://docs.aws.amazon.com/bedrock/latest/userguide/flows-nodes.html"
 	},
 	"bedrockModelInvocationLoggingNoText": {
 		"category": "O",

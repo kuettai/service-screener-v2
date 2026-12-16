@@ -21,10 +21,8 @@ from services.bedrock.drivers.BedrockAccount import BedrockAccount  # noqa: E402
 from services.bedrock.drivers.BedrockAgent import BedrockAgent  # noqa: E402
 from services.bedrock.drivers.BedrockAgentCore import BedrockAgentCore  # noqa: E402
 from services.bedrock.drivers.BedrockCustomModel import BedrockCustomModel  # noqa: E402
-from services.bedrock.drivers.BedrockFlow import BedrockFlow  # noqa: E402
 from services.bedrock.drivers.BedrockImportedModel import BedrockImportedModel  # noqa: E402
 from services.bedrock.drivers.BedrockInvocationJob import BedrockInvocationJob  # noqa: E402
-from services.bedrock.drivers.BedrockPrompt import BedrockPrompt  # noqa: E402
 
 ACCT = '111122223333'
 REGION = 'us-east-1'
@@ -36,7 +34,6 @@ CJOB = f'arn:aws:bedrock:{REGION}:{ACCT}:model-customization-job/amazon.titan-te
 IM1 = f'arn:aws:bedrock:{REGION}:{ACCT}:imported-model/abc123def456'
 JOB1 = f'arn:aws:bedrock:{REGION}:{ACCT}:model-invocation-job/abc123def451'
 P1ARN = f'arn:aws:bedrock:{REGION}:{ACCT}:prompt/PROMPT0001'
-F1ARN = f'arn:aws:bedrock:{REGION}:{ACCT}:flow/FLOW000001'
 KEY = f'arn:aws:kms:{REGION}:{ACCT}:key/1234abcd-12ab-34cd-56ef-1234567890ab'
 
 
@@ -67,11 +64,10 @@ class _NoDel(Bedrock):
 # ---------------------------------------------------------------------- #
 # bedrockAgentRoleShared
 # ---------------------------------------------------------------------- #
-def _agent(name, role, versionRoles=None, complete=True):
+def _agent(name, role):
     return {'agentId': name.upper(), 'agentName': name,
             'agentArn': f'arn:aws:bedrock:{REGION}:{ACCT}:agent/{name.upper()}',
-            'agentResourceRoleArn': role,
-            '_versionRoleArns': versionRoles or {}, '_versionRolesComplete': complete}
+            'agentResourceRoleArn': role}
 
 
 def _roleShared(agents, target, unreadable=()):
@@ -95,51 +91,10 @@ def test_agent_role_dedicated_clean():
     assert _roleShared([a, b], a)[0] == 1
 
 
-def test_agent_role_shared_through_deployed_version():
-    a = _agent('a', ROLE_A, versionRoles={'3': ROLE_B})
-    b = _agent('b', ROLE_B)
-    status, msg = _roleShared([a, b], a)
-    assert status == -1 and 'deployed version 3' in msg
-
-
 def test_agent_role_not_shared_but_inventory_incomplete_is_unknown():
-    a, b = _agent('a', ROLE_A), _agent('b', ROLE_B, complete=False)
+    a, b = _agent('a', ROLE_A), _agent('b', None)
     status, msg = _roleShared([a, b], a, unreadable=['c'])
-    assert status == 0 and 'deployed versions of b' in msg and 'c' in msg
-
-
-def test_agent_version_roles_only_active_aliases():
-    s = _svc()
-    st = Stubber(s.agentClient)
-    st.add_response('list_agent_aliases', {'agentAliasSummaries': [
-        {'agentAliasId': 'ALIAS00001', 'agentAliasName': 'live', 'agentAliasStatus': 'PREPARED',
-         'routingConfiguration': [{'agentVersion': '2'}], 'createdAt': NOW, 'updatedAt': NOW},
-        {'agentAliasId': 'ALIAS00002', 'agentAliasName': 'off', 'agentAliasStatus': 'PREPARED',
-         'aliasInvocationState': 'REJECT_INVOCATIONS',
-         'routingConfiguration': [{'agentVersion': '1'}], 'createdAt': NOW, 'updatedAt': NOW},
-        {'agentAliasId': 'ALIAS00003', 'agentAliasName': 'draft', 'agentAliasStatus': 'PREPARED',
-         'routingConfiguration': [{'agentVersion': 'DRAFT'}], 'createdAt': NOW, 'updatedAt': NOW},
-    ]}, {'agentId': 'AGENT12345'})
-    st.add_response('get_agent_version', {'agentVersion': {
-        'agentId': 'AGENT12345', 'agentName': 'a', 'agentArn': 'arn:aws:bedrock:us-east-1:111122223333:agent/AGENT12345',
-        'version': '2', 'agentStatus': 'PREPARED', 'idleSessionTTLInSeconds': 600,
-        'agentResourceRoleArn': ROLE_B, 'createdAt': NOW, 'updatedAt': NOW}},
-        {'agentId': 'AGENT12345', 'agentVersion': '2'})
-    with st:
-        roles, complete = s._agentVersionRoles('AGENT12345')
-        st.assert_no_pending_responses()
-    assert roles == {'2': ROLE_B} and complete is True
-
-
-def test_agent_version_roles_transitional_alias_is_incomplete():
-    s = _svc()
-    st = Stubber(s.agentClient)
-    st.add_response('list_agent_aliases', {'agentAliasSummaries': [
-        {'agentAliasId': 'ALIAS00001', 'agentAliasName': 'new', 'agentAliasStatus': 'UPDATING',
-         'createdAt': NOW, 'updatedAt': NOW}]}, {'agentId': 'AGENT12345'})
-    with st:
-        roles, complete = s._agentVersionRoles('AGENT12345')
-    assert roles == {} and complete is False
+    assert status == 0 and 'execution role of b' in msg and 'c' in msg
 
 
 # ---------------------------------------------------------------------- #
@@ -179,48 +134,6 @@ def test_invocation_job_output_cmk_clean():
     d = BedrockInvocationJob({'jobName': 'j', 'outputDataConfig': {
         's3OutputDataConfig': {'s3Uri': 's3://b/o/', 's3EncryptionKeyId': KEY}}})
     assert _status(d, '_checkBedrockInvocationJobOutputNoCMK')[0] == 1
-
-
-def test_prompt_no_cmk_flagged():
-    assert _status(BedrockPrompt({'name': 'p', 'id': 'PROMPT0001'}), '_checkBedrockPromptNoCMK')[0] == -1
-
-
-def test_prompt_cmk_clean():
-    d = BedrockPrompt({'name': 'p', 'id': 'PROMPT0001', 'customerEncryptionKeyArn': KEY})
-    assert _status(d, '_checkBedrockPromptNoCMK')[0] == 1
-
-
-# ---------------------------------------------------------------------- #
-# bedrockFlowNodeNoGuardrail
-# ---------------------------------------------------------------------- #
-def _flow(*nodes):
-    return {'name': 'f', 'id': 'FLOW000001', 'definition': {'nodes': list(nodes)}}
-
-
-PROMPT_NO_GR = {'name': 'ask', 'type': 'Prompt', 'configuration': {'prompt': {}}}
-PROMPT_GR = {'name': 'ask', 'type': 'Prompt',
-             'configuration': {'prompt': {
-                 'sourceConfiguration': {'resource': {
-                     'promptArn': 'arn:aws:bedrock:us-east-1:111122223333:prompt/PROMPT0001'}},
-                 'guardrailConfiguration': {'guardrailIdentifier': 'gr1abc2def3'}}}}
-KB_RETRIEVE = {'name': 'kb', 'type': 'KnowledgeBase', 'configuration': {'knowledgeBase': {'knowledgeBaseId': 'K'}}}
-KB_GENERATE = {'name': 'kbgen', 'type': 'KnowledgeBase',
-               'configuration': {'knowledgeBase': {'knowledgeBaseId': 'K', 'modelId': 'm'}}}
-
-
-def test_flow_prompt_node_without_guardrail_flagged():
-    status, msg = _status(BedrockFlow(_flow(PROMPT_NO_GR, KB_GENERATE)), '_checkBedrockFlowNodeNoGuardrail')
-    assert status == -1 and 'ask (Prompt)' in msg and 'kbgen (KnowledgeBase)' in msg
-
-
-def test_flow_with_guardrails_clean():
-    assert _status(BedrockFlow(_flow(PROMPT_GR, KB_RETRIEVE)), '_checkBedrockFlowNodeNoGuardrail')[0] == 1
-
-
-def test_flow_node_inside_loop_is_checked():
-    loop = {'name': 'loop', 'type': 'Loop',
-            'configuration': {'loop': {'definition': {'nodes': [PROMPT_NO_GR]}}}}
-    assert _status(BedrockFlow(_flow(loop)), '_checkBedrockFlowNodeNoGuardrail')[0] == -1
 
 
 # ---------------------------------------------------------------------- #
@@ -428,43 +341,31 @@ def test_collect_list_is_capped(monkeypatch):
     assert [j['jobName'] for j in out] == ['j0', 'j1']
 
 
-def test_collect_prompts_and_flows():
+def test_collect_prompts_list_only():
     s = _svc()
     st = Stubber(s.agentClient)
     st.add_response('list_prompts', {'promptSummaries': [
         {'name': 'p1', 'id': 'PROMPT0001', 'arn': P1ARN, 'version': 'DRAFT', 'createdAt': NOW, 'updatedAt': NOW}]}, {})
-    st.add_response('get_prompt', {'name': 'p1', 'id': 'PROMPT0001', 'arn': P1ARN, 'version': 'DRAFT',
-                                   'customerEncryptionKeyArn': KEY, 'createdAt': NOW, 'updatedAt': NOW},
-                    {'promptIdentifier': 'PROMPT0001'})
-    st.add_response('list_flows', {'flowSummaries': [
-        {'name': 'f1', 'id': 'FLOW000001', 'arn': F1ARN, 'status': 'Prepared', 'createdAt': NOW, 'updatedAt': NOW,
-         'version': 'DRAFT'}]}, {})
-    st.add_response('get_flow', {'name': 'f1', 'id': 'FLOW000001', 'arn': F1ARN, 'status': 'Prepared',
-                                 'executionRoleArn': ROLE_A, 'createdAt': NOW, 'updatedAt': NOW,
-                                 'version': 'DRAFT', 'definition': {'nodes': [PROMPT_GR]}},
-                    {'flowIdentifier': 'FLOW000001'})
-    res = {'prompts': None, 'flows': []}
+    res = {'prompts': None}
     with st:
-        s._collectPromptsAndFlows(res)
-        st.assert_no_pending_responses()
-    assert res['prompts'][0]['customerEncryptionKeyArn'] == KEY
-    assert res['flows'][0]['definition']['nodes'][0]['name'] == 'ask'
+        s._collectPrompts(res)
+        st.assert_no_pending_responses()   # no get_prompt / list_flows / get_flow
+    assert [p['name'] for p in res['prompts']] == ['p1']
 
 
 def test_collect_prompts_list_failure_leaves_none():
     s = _svc()
     st = Stubber(s.agentClient)
     st.add_client_error('list_prompts', service_error_code='AccessDeniedException')
-    st.add_response('list_flows', {'flowSummaries': []}, {})
-    res = {'prompts': None, 'flows': []}
+    res = {'prompts': None}
     with st:
-        s._collectPromptsAndFlows(res)
+        s._collectPrompts(res)
     assert res['prompts'] is None
 
 
 @pytest.mark.parametrize('key', [
     'bedrockAgentRoleShared', 'bedrockCustomModelNoCMK', 'bedrockImportedModelNoCMK',
-    'bedrockInvocationJobOutputNoCMK', 'bedrockPromptNoCMK', 'bedrockFlowNodeNoGuardrail',
+    'bedrockInvocationJobOutputNoCMK',
     'bedrockModelInvocationLoggingNoText', 'bedrockModelInvocationLogsNotEncrypted',
     'bedrockVpcEndpointsMissing', 'bedrockNoPromptManagement', 'bedrockACRuntimeJwtNoAuthHeader',
 ])
@@ -473,3 +374,10 @@ def test_reporter_has_rule(key):
     with open(os.path.join(ROOT, 'services', 'bedrock', 'bedrock.reporter.json')) as f:
         rules = json.load(f)
     assert rules[key]['criticality'] in ('H', 'M', 'L') and rules[key]['ref']
+
+
+@pytest.mark.parametrize('key', ['bedrockPromptNoCMK', 'bedrockFlowNodeNoGuardrail'])
+def test_content_reading_rules_excluded(key):
+    import json
+    with open(os.path.join(ROOT, 'services', 'bedrock', 'bedrock.reporter.json')) as f:
+        assert key not in json.load(f)
