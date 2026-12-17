@@ -56,6 +56,18 @@ SQL_SERVER_EOL = {
     2025: date(2036, 1, 6),
 }
 
+# Windows Server LTSC end of extended support (PT dates), from Microsoft
+# Lifecycle, e.g. https://learn.microsoft.com/en-us/lifecycle/products/windows-server-2022
+# Used only when endoflife.date cannot be read. Checked 2026-12-17.
+WINDOWS_SERVER_EOL = {
+    '2008': date(2020, 1, 14),
+    '2012': date(2023, 10, 10),
+    '2016': date(2027, 1, 12),
+    '2019': date(2029, 1, 9),
+    '2022': date(2031, 10, 14),
+    '2025': date(2034, 11, 14),
+}
+
 
 def sqlEolYear(releases, today):
     """Newest SQL Server year (int) whose every release is past EOL.
@@ -144,9 +156,10 @@ class Ec2(Service):
             
         mEOL = None
         mCycle = None
-        arr = {}
-        arr['2012'] = {'isOutdate': True, 'isLatest': False}
-        arr['2023'] = {'isOutdate': False, 'isLatest': True}
+        today = date.today()
+        newest = max(WINDOWS_SERVER_EOL, key=WINDOWS_SERVER_EOL.get)
+        arr = {cyc: {'isOutdate': today > eol, 'isLatest': cyc == newest}
+               for cyc, eol in WINDOWS_SERVER_EOL.items()}
         
         try:
             resp = requests.get("https://endoflife.date/api/windows-server.json",  timeout=10)
@@ -168,7 +181,7 @@ class Ec2(Service):
                 arr[mCycle]['isLatest'] = True
             
         except (requests.exceptions.RequestException, ValueError, KeyError, TypeError, AttributeError):
-            print("Unable to retrieve endoflife Windows Server information, using default value: 2012")
+            print("Unable to retrieve endoflife Windows Server information, using built-in EOL dates")
         
         Config.set('WindowsEolVersion', arr)
         

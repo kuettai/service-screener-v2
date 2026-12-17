@@ -212,6 +212,27 @@ def test_windows_lts_bool_skips_non_lts():
     assert d.results == {}
 
 
+def test_windows_api_down_uses_builtin_table():
+    """Offline, main kept a bogus '2023' entry, so 2016-2022 AMIs were never checked."""
+    with patch.object(Ec2Mod.requests, 'get', side_effect=requests.exceptions.ConnectionError()), \
+            patch.object(Ec2Mod, 'date', MagicMock(today=MagicMock(return_value=TODAY))):
+        _svc().getWindowsVersion()
+    for ver, want in (('2012', {'WindowsOSOutdated': [-1, '2012']}),
+                      ('2016', {'WindowsOSNotLatest': [-1, '2016']}),
+                      ('2025', {})):
+        d = _inst('Windows_Server-%s-English-Full-Base-2024.01.10' % ver, 'Windows')
+        d._checkWindowsServerEdition()
+        assert d.results == want
+
+
+def test_eol_lookups_use_a_timeout():
+    with patch.object(Ec2Mod.requests, 'get', side_effect=requests.exceptions.Timeout()) as g:
+        _svc().getOutdateSQLVersion()
+        _svc().getWindowsVersion()
+    assert g.call_count == 2
+    assert all(c.kwargs.get('timeout') for c in g.call_args_list)
+
+
 def test_windows_bad_json_does_not_crash():
     resp = MagicMock()
     resp.json.side_effect = ValueError('not json')
