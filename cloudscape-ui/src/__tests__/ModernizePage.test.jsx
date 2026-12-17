@@ -103,6 +103,11 @@ describe('ModernizePage', () => {
     expect(screen.getByText('No modernization pathways')).toBeTruthy();
   });
 
+  it('says why when custom pages were disabled', () => {
+    render(<ModernizePage data={{ customPage_modernize: { error: 'CustomPage processing disabled', tracks: [], total: 0 } }} />);
+    expect(screen.getByText(/not available: CustomPage processing disabled/)).toBeTruthy();
+  });
+
   it('is what #/page/modernize renders', () => {
     render(
       <MemoryRouter initialEntries={['/page/modernize']}>

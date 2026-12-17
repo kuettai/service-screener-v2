@@ -70,7 +70,11 @@ const ModernizePage = ({ data }) => {
         <Box variant="p">
           Possible modernization pathways, built from the findings of this scan.
           Each count is the number of resources a check flagged (suppressed findings are left out).
-          Open a pathway to see its resources on the Findings page.
+          Only the services in this scan are counted.
+        </Box>
+        <Box variant="p">
+          Next step: open a pathway to list its resources on the Findings page, then plan the move
+          to the suggested target. Start with End of life / support: those resources no longer get security patches.
         </Box>
       </Container>
 
@@ -79,7 +83,9 @@ const ModernizePage = ({ data }) => {
           <Box textAlign="center" color="inherit" padding="l">
             <b>No modernization pathways</b>
             <Box variant="p" color="inherit">
-              No resource in this scan was flagged by a modernization check.
+              {pageData.error
+                ? `Modernize data is not available: ${pageData.error}.`
+                : 'No resource in this scan was flagged by a modernization check.'}
             </Box>
           </Box>
         </Container>
