@@ -251,8 +251,9 @@ SG_ID=$(aws_ec2 create-security-group \
     --query 'GroupId' --output text)
 save_resource "SG_ID" "$SG_ID"
 
-# EC2LikelySelfManagedCache / Kafka / RelationalDB (Modernize page): the
-# instances below accept Redis 6379, Kafka 9092 and MySQL 3306 from inside the VPC.
+# Modernize managed track: the instances below accept Redis 6379 and MySQL 3306
+# (selfManagedDataStoreOnEc2) and Kafka 9092 (EC2LikelySelfManagedMessaging)
+# from inside the VPC.
 # A separate group, so the ALB that shares SG_ID keeps its ELBSGRulesMatch result.
 DATASTORE_SG_ID=$(aws_ec2 create-security-group \
     --group-name "ss-ec2-sim-datastore-sg" \

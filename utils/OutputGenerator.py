@@ -628,7 +628,8 @@ window.__CONTENT_ENRICHMENT_DATA__ = {escaped_content_data};'''
             
             # Modernize reuses the findings above, and COH for savings
             api_result_array['customPage_modernize'] = self._extract_modernize(
-                api_result_array['customPage_findings'], api_result_array['customPage_coh'])
+                api_result_array['customPage_findings'], api_result_array['customPage_coh'],
+                api_result_array)
             
             _info("CustomPage data added successfully")
         except Exception as e:
@@ -710,15 +711,17 @@ window.__CONTENT_ENRICHMENT_DATA__ = {escaped_content_data};'''
             traceback.print_exc()
             return {'columns': [], 'findings': [], 'suppressed': []}
     
-    def _extract_modernize(self, findings_data, coh_data=None):
+    def _extract_modernize(self, findings_data, coh_data=None, api_result_array=None):
         """
         Build the Modernize page from the scan's active findings (the rows the
-        Findings page shows), with COH savings when coh_data has them.
+        Findings page shows), with COH savings when coh_data has them. The
+        per-service finding details split a check by engine ('match' pathways).
         Returns {'tracks': [...], 'total': N}.
         """
         try:
-            from utils.CustomPage.Pages.Modernize.Modernize import buildPathways
-            data = buildPathways((findings_data or {}).get('findings', []), coh=coh_data)
+            from utils.CustomPage.Pages.Modernize.Modernize import buildPathways, serviceDetails
+            data = buildPathways((findings_data or {}).get('findings', []), coh=coh_data,
+                                 details=serviceDetails(api_result_array))
             _info(f"Modernize: {len(data['tracks'])} track(s), {data['total']} flagged resource(s)")
             return data
         except Exception as e:

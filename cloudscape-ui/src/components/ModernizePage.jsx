@@ -110,7 +110,8 @@ const ModernizePage = ({ data }) => {
         </Box>
         {anyLikely && (
           <Box variant="p">
-            Pathways marked Likely are inferred from security group ports, not from the software on the instance.
+            Pathways marked Likely are inferred from security group ports, or from SSM Inventory packages
+            where the instance has them. Confirm on the instance.
           </Box>
         )}
         {hasSavings(pageData) && (

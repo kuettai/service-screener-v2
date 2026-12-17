@@ -2371,101 +2371,21 @@
 		"remediation_risk": null,
 		"remediation_doc": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-listeners.html"
 	},
-	"EC2LikelySelfManagedCache": {
+	"EC2LikelySelfManagedMessaging": {
 		"category": "O",
-		"^description": "Likely self-managed cache on EC2: {$COUNT} instance(s) have a security group that accepts Redis (6379) or Memcached (11211). This is inferred from ports, not from the software on the instance. Amazon ElastiCache takes over patching, failover and backups.",
+		"^description": "Likely self-managed message broker on EC2: {$COUNT} instance(s) have a security group that accepts Kafka (9092) or RabbitMQ / AMQP (5672). This is inferred from ports, not from the software on the instance. Amazon MSK runs Kafka brokers for you, and Amazon MQ for RabbitMQ runs RabbitMQ brokers. Databases, caches and search engines on EC2 are reported by selfManagedDataStoreOnEc2.",
 		"downtime": 1,
 		"slowness": 0,
 		"additionalCost": 0,
 		"criticality": "I",
 		"needFullTest": 1,
-		"shortDesc": "Likely self-managed Redis / Memcached on EC2",
+		"shortDesc": "Likely self-managed Kafka / RabbitMQ on EC2",
 		"ref": [
-			"[Amazon ElastiCache]<https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.html>"
-		],
-		"remediation": null,
-		"remediation_risk": null,
-		"remediation_doc": "https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/WhatIs.html"
-	},
-	"EC2LikelySelfManagedKafka": {
-		"category": "O",
-		"^description": "Likely self-managed Kafka on EC2: {$COUNT} instance(s) have a security group that accepts Kafka (9092). This is inferred from ports, not from the software on the instance. Amazon MSK runs the brokers and ZooKeeper / KRaft for you.",
-		"downtime": 1,
-		"slowness": 0,
-		"additionalCost": 0,
-		"criticality": "I",
-		"needFullTest": 1,
-		"shortDesc": "Likely self-managed Kafka on EC2",
-		"ref": [
-			"[Amazon MSK]<https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html>"
-		],
-		"remediation": null,
-		"remediation_risk": null,
-		"remediation_doc": "https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html"
-	},
-	"EC2LikelySelfManagedSearch": {
-		"category": "O",
-		"^description": "Likely self-managed Elasticsearch / OpenSearch on EC2: {$COUNT} instance(s) have a security group that accepts 9200 or 9300. This is inferred from ports, not from the software on the instance. Amazon OpenSearch Service runs the cluster for you.",
-		"downtime": 1,
-		"slowness": 0,
-		"additionalCost": 0,
-		"criticality": "I",
-		"needFullTest": 1,
-		"shortDesc": "Likely self-managed Elasticsearch / OpenSearch on EC2",
-		"ref": [
-			"[Amazon OpenSearch Service]<https://docs.aws.amazon.com/opensearch-service/latest/developerguide/what-is.html>"
-		],
-		"remediation": null,
-		"remediation_risk": null,
-		"remediation_doc": "https://docs.aws.amazon.com/opensearch-service/latest/developerguide/what-is.html"
-	},
-	"EC2LikelySelfManagedRelationalDB": {
-		"category": "O",
-		"^description": "Likely self-managed relational database on EC2: {$COUNT} instance(s) have a security group that accepts MySQL (3306), PostgreSQL (5432), SQL Server (1433) or Oracle (1521). This is inferred from ports, not from the software on the instance. Amazon RDS or Aurora takes over patching, backups and failover.",
-		"downtime": 1,
-		"slowness": 0,
-		"additionalCost": 0,
-		"criticality": "I",
-		"needFullTest": 1,
-		"shortDesc": "Likely self-managed database on EC2",
-		"ref": [
-			"[Amazon RDS]<https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html>",
-			"[Amazon Aurora]<https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_AuroraOverview.html>"
-		],
-		"remediation": null,
-		"remediation_risk": null,
-		"remediation_doc": "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Welcome.html"
-	},
-	"EC2LikelySelfManagedMongoDB": {
-		"category": "O",
-		"^description": "Likely self-managed MongoDB on EC2: {$COUNT} instance(s) have a security group that accepts MongoDB (27017). This is inferred from ports, not from the software on the instance. Amazon DocumentDB (with MongoDB compatibility) runs the cluster for you.",
-		"downtime": 1,
-		"slowness": 0,
-		"additionalCost": 0,
-		"criticality": "I",
-		"needFullTest": 1,
-		"shortDesc": "Likely self-managed MongoDB on EC2",
-		"ref": [
-			"[Amazon DocumentDB]<https://docs.aws.amazon.com/documentdb/latest/developerguide/what-is.html>"
-		],
-		"remediation": null,
-		"remediation_risk": null,
-		"remediation_doc": "https://docs.aws.amazon.com/documentdb/latest/developerguide/what-is.html"
-	},
-	"EC2LikelySelfManagedRabbitMQ": {
-		"category": "O",
-		"^description": "Likely self-managed RabbitMQ on EC2: {$COUNT} instance(s) have a security group that accepts AMQP (5672). This is inferred from ports, not from the software on the instance. Amazon MQ for RabbitMQ runs the brokers for you.",
-		"downtime": 1,
-		"slowness": 0,
-		"additionalCost": 0,
-		"criticality": "I",
-		"needFullTest": 1,
-		"shortDesc": "Likely self-managed RabbitMQ on EC2",
-		"ref": [
+			"[Amazon MSK]<https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html>",
 			"[Amazon MQ for RabbitMQ]<https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/working-with-rabbitmq.html>"
 		],
 		"remediation": null,
 		"remediation_risk": null,
-		"remediation_doc": "https://docs.aws.amazon.com/amazon-mq/latest/developer-guide/working-with-rabbitmq.html"
+		"remediation_doc": "https://docs.aws.amazon.com/msk/latest/developerguide/what-is-msk.html"
 	}
 }

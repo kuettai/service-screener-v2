@@ -37,41 +37,33 @@ def _toYear(val):
     return int(m.group(1)) if m else None
 
 
-# Well-known server ports. A security group on the instance that accepts one of
-# them suggests the engine runs on the instance itself (self-managed). Inferred
-# from ports only, so the checks say "likely".
-SELF_MANAGED_PORTS = {
-    'EC2LikelySelfManagedCache': {6379: 'Redis', 11211: 'Memcached'},
-    'EC2LikelySelfManagedKafka': {9092: 'Kafka'},
-    'EC2LikelySelfManagedSearch': {9200: 'Elasticsearch/OpenSearch', 9300: 'Elasticsearch/OpenSearch'},
-    'EC2LikelySelfManagedRelationalDB': {3306: 'MySQL', 5432: 'PostgreSQL', 1433: 'SQL Server', 1521: 'Oracle'},
-    'EC2LikelySelfManagedMongoDB': {27017: 'MongoDB'},
-    'EC2LikelySelfManagedRabbitMQ': {5672: 'RabbitMQ'},
-}
-# shortcut: wider TCP ranges (e.g. 0-65535, 1024-65535) say nothing about the
-# engine, so they are ignored; raise this if real fleets use wide app ranges.
-SELF_MANAGED_MAX_RANGE = 100
+# Well-known message broker ports. A security group on the instance that
+# accepts one of them suggests the broker runs on the instance itself
+# (self-managed). Inferred from ports only, so the check says "likely".
+# Databases, caches and search engines are not here: selfManagedDataStoreOnEc2
+# (Ec2SSM.py) already flags them, and the Modernize page reuses its findings.
+MESSAGING_PORTS = {9092: 'Kafka', 5672: 'RabbitMQ'}
+# Same cut-off as DATASTORE_MAX_RANGE in Ec2SSM.py: all-traffic and wide ranges
+# (e.g. 0-65535, 1024-65535) say nothing about the engine, so they are ignored.
+MESSAGING_MAX_RANGE = 10
 
 
-def selfManagedPorts(groups):
-    """{check: ['Redis 6379 (sg-1)', ...]} for TCP ingress rules (any source) on
-    the well-known ports of SELF_MANAGED_PORTS. 'All traffic' and wide ranges
-    are skipped."""
-    hits = {}
+def messagingPorts(groups):
+    """['Kafka 9092 (sg-1)', ...] for TCP ingress rules (any source) on the
+    ports of MESSAGING_PORTS. 'All traffic' and wide ranges are skipped."""
+    hits = []
     for group in groups or []:
         gid = group.get('GroupId', '')
         for perm in group.get('IpPermissions', []) or []:
             if str(perm.get('IpProtocol')) != 'tcp':
                 continue
             lo, hi = perm.get('FromPort'), perm.get('ToPort')
-            if not isinstance(lo, int) or not isinstance(hi, int) or hi - lo > SELF_MANAGED_MAX_RANGE:
+            if not isinstance(lo, int) or not isinstance(hi, int) or hi - lo > MESSAGING_MAX_RANGE:
                 continue
-            for check, ports in SELF_MANAGED_PORTS.items():
-                for port, name in ports.items():
-                    if lo <= port <= hi:
-                        hit = f"{name} {port} ({gid})"
-                        if hit not in hits.setdefault(check, []):
-                            hits[check].append(hit)
+            for port, name in MESSAGING_PORTS.items():
+                hit = f"{name} {port} ({gid})"
+                if lo <= port <= hi and hit not in hits:
+                    hits.append(hit)
     return hits
 
 
@@ -1083,27 +1075,12 @@ class Ec2Instance(Evaluator):
                 continue
         return groups
 
-    def _selfManaged(self, check):
+    def _checkEC2LikelySelfManagedMessaging(self):
+        """Kafka / RabbitMQ broker likely on the instance, from the ports its
+        security groups accept. One finding per instance, naming each broker."""
+        key = 'EC2LikelySelfManagedMessaging'
         if (self.ec2InstanceData.get('State') or {}).get('Name') in ('shutting-down', 'terminated'):
             return
-        hits = self._memo('selfManagedPorts', lambda: selfManagedPorts(self._instanceGroups()))
-        if hits.get(check):
-            self.results[check] = [-1, 'Security group accepts ' + ', '.join(hits[check])]
-
-    def _checkEC2LikelySelfManagedCache(self):
-        self._selfManaged('EC2LikelySelfManagedCache')
-
-    def _checkEC2LikelySelfManagedKafka(self):
-        self._selfManaged('EC2LikelySelfManagedKafka')
-
-    def _checkEC2LikelySelfManagedSearch(self):
-        self._selfManaged('EC2LikelySelfManagedSearch')
-
-    def _checkEC2LikelySelfManagedRelationalDB(self):
-        self._selfManaged('EC2LikelySelfManagedRelationalDB')
-
-    def _checkEC2LikelySelfManagedMongoDB(self):
-        self._selfManaged('EC2LikelySelfManagedMongoDB')
-
-    def _checkEC2LikelySelfManagedRabbitMQ(self):
-        self._selfManaged('EC2LikelySelfManagedRabbitMQ')
+        hits = messagingPorts(self._instanceGroups())
+        if hits:
+            self.results[key] = [-1, 'Security group accepts ' + ', '.join(hits)]

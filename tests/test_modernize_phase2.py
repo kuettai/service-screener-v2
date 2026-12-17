@@ -1,5 +1,6 @@
-"""Modernize phase 2: the 'likely self-managed on EC2' checks (from security group
-ingress ports) and Cost Optimization Hub savings on the Modernize page.
+"""Modernize phase 2: the self-managed to managed track (selfManagedDataStoreOnEc2
+findings split by engine, plus the EC2LikelySelfManagedMessaging port check) and
+Cost Optimization Hub savings on the Modernize page.
 
 EC2 clients are real botocore clients wrapped by Stubber, pointed at an
 unroutable loopback endpoint with dummy credentials: no request leaves the process.
@@ -13,8 +14,9 @@ from botocore.stub import Stubber
 
 from utils.Config import Config
 from services.ec2.acctCache import acctKey
-from services.ec2.drivers.Ec2Instance import Ec2Instance, SELF_MANAGED_PORTS, selfManagedPorts
-from utils.CustomPage.Pages.Modernize.Modernize import buildPathways, loadPathways, resourceKey
+from services.ec2.drivers.Ec2Instance import Ec2Instance, MESSAGING_MAX_RANGE, MESSAGING_PORTS, messagingPorts
+from services.ec2.drivers.Ec2SSM import DATASTORE_MAX_RANGE, DATASTORE_PORTS
+from utils.CustomPage.Pages.Modernize.Modernize import buildPathways, loadPathways, resourceKey, serviceDetails
 
 pytestmark = pytest.mark.filterwarnings("ignore::pytest.PytestUnraisableExceptionWarning")
 
@@ -54,32 +56,32 @@ def sg(gid, *perms):
 
 
 # ------------------------------------------------------------ port mapping
-def test_internal_ports_map_to_engines():
-    hits = selfManagedPorts([sg('sg-1', perm(6379), perm(9092), perm(3306)),
-                             sg('sg-2', perm(5432, UserIdGroupPairs=[{'GroupId': 'sg-app'}]))])
-    assert hits['EC2LikelySelfManagedCache'] == ['Redis 6379 (sg-1)']
-    assert hits['EC2LikelySelfManagedKafka'] == ['Kafka 9092 (sg-1)']
-    # A rule from another security group (not a CIDR) still counts.
-    assert hits['EC2LikelySelfManagedRelationalDB'] == ['MySQL 3306 (sg-1)', 'PostgreSQL 5432 (sg-2)']
-    assert 'EC2LikelySelfManagedMongoDB' not in hits
+def test_broker_ports_map_to_engines():
+    hits = messagingPorts([sg('sg-1', perm(9092), perm(6379), perm(3306)),
+                           sg('sg-2', perm(5672, UserIdGroupPairs=[{'GroupId': 'sg-app'}]))])
+    # A rule from another security group (not a CIDR) still counts. Database
+    # and cache ports are left to selfManagedDataStoreOnEc2.
+    assert hits == ['Kafka 9092 (sg-1)', 'RabbitMQ 5672 (sg-2)']
 
 
 def test_narrow_range_counts_wide_range_and_all_traffic_do_not():
-    assert 'EC2LikelySelfManagedSearch' in selfManagedPorts([sg('sg-1', perm(9200, 9300))])
-    assert selfManagedPorts([sg('sg-1', perm(0, 65535))]) == {}
-    assert selfManagedPorts([sg('sg-1', perm(1024, 65535))]) == {}
-    assert selfManagedPorts([sg('sg-1', perm(None, proto='-1'))]) == {}
-    assert selfManagedPorts([sg('sg-1', perm(6379, proto='udp'))]) == {}
-    assert selfManagedPorts([sg('sg-1', perm(22), perm(443))]) == {}
-    assert selfManagedPorts(None) == {}
+    assert messagingPorts([sg('sg-1', perm(9092, 9094))]) == ['Kafka 9092 (sg-1)']
+    assert messagingPorts([sg('sg-1', perm(9090, 9100))]) == ['Kafka 9092 (sg-1)']   # 10 ports: kept
+    assert messagingPorts([sg('sg-1', perm(9000, 9100))]) == []   # same cut-off as selfManagedDataStoreOnEc2
+    assert messagingPorts([sg('sg-1', perm(0, 65535))]) == []
+    assert messagingPorts([sg('sg-1', perm(None, proto='-1'))]) == []
+    assert messagingPorts([sg('sg-1', perm(9092, proto='udp'))]) == []
+    assert messagingPorts([sg('sg-1', perm(22), perm(443))]) == []
+    assert messagingPorts(None) == []
 
 
-def test_every_engine_port_listed_in_the_brief():
-    ports = {p for m in SELF_MANAGED_PORTS.values() for p in m}
-    assert {6379, 9092, 9200, 9300, 3306, 5432, 1433, 1521, 27017, 5672} <= ports
+def test_messaging_ports_do_not_overlap_the_data_store_check():
+    assert set(MESSAGING_PORTS) == {9092, 5672}
+    assert not set(MESSAGING_PORTS) & set(DATASTORE_PORTS)
+    assert MESSAGING_MAX_RANGE == DATASTORE_MAX_RANGE
 
 
-# ------------------------------------------------------------ Ec2Instance checks
+# ------------------------------------------------------------ Ec2Instance check
 def _instance(**extra):
     data = {'InstanceId': IID, 'InstanceType': 'm5.large', 'State': {'Name': 'running'},
             'SecurityGroups': [{'GroupId': 'sg-1'}],
@@ -92,46 +94,119 @@ def _instance(**extra):
     return d
 
 
-def test_checks_read_the_region_sg_cache():
-    Config.set(acctKey('ec2::allsgs::us-east-1'), {'sg-1': sg('sg-1', perm(6379)), 'sg-2': sg('sg-2', perm(27017))})
+def test_check_reads_the_region_sg_cache():
+    Config.set(acctKey('ec2::allsgs::us-east-1'), {'sg-1': sg('sg-1', perm(9092)), 'sg-2': sg('sg-2', perm(5672))})
     d = _instance()
-    for check in SELF_MANAGED_PORTS:
-        getattr(d, '_check' + check)()
+    d._checkEC2LikelySelfManagedMessaging()
     assert d.results == {
-        'EC2LikelySelfManagedCache': [-1, 'Security group accepts Redis 6379 (sg-1)'],
-        'EC2LikelySelfManagedMongoDB': [-1, 'Security group accepts MongoDB 27017 (sg-2)'],
-    }
+        'EC2LikelySelfManagedMessaging': [-1, 'Security group accepts Kafka 9092 (sg-1), RabbitMQ 5672 (sg-2)']}
 
 
-def test_checks_fall_back_to_describe_and_skip_unreadable_groups():
+def test_database_port_alone_gives_no_messaging_finding():
+    # 3306 is reported once, by selfManagedDataStoreOnEc2, not here.
+    Config.set(acctKey('ec2::allsgs::us-east-1'), {'sg-1': sg('sg-1', perm(3306)), 'sg-2': sg('sg-2', perm(6379))})
+    d = _instance()
+    d._checkEC2LikelySelfManagedMessaging()
+    assert d.results == {}
+
+
+def test_check_falls_back_to_describe_and_skips_unreadable_groups():
     d = _instance()
     with Stubber(d.ec2Client) as stub:
         stub.add_response('describe_security_groups', {'SecurityGroups': [sg('sg-1', perm(5672))]},
                           {'GroupIds': ['sg-1']})
         stub.add_client_error('describe_security_groups', 'InvalidGroup.NotFound', expected_params={'GroupIds': ['sg-2']})
-        d._checkEC2LikelySelfManagedRabbitMQ()
-        d._checkEC2LikelySelfManagedCache()   # memoized: no second describe
-    assert d.results == {'EC2LikelySelfManagedRabbitMQ': [-1, 'Security group accepts RabbitMQ 5672 (sg-1)']}
+        d._checkEC2LikelySelfManagedMessaging()
+    assert d.results == {'EC2LikelySelfManagedMessaging': [-1, 'Security group accepts RabbitMQ 5672 (sg-1)']}
 
 
 def test_terminated_instances_are_skipped():
-    Config.set(acctKey('ec2::allsgs::us-east-1'), {'sg-1': sg('sg-1', perm(6379))})
+    Config.set(acctKey('ec2::allsgs::us-east-1'), {'sg-1': sg('sg-1', perm(9092))})
     d = _instance(State={'Name': 'terminated'})
-    d._checkEC2LikelySelfManagedCache()
+    d._checkEC2LikelySelfManagedMessaging()
     assert d.results == {}
 
 
-def test_reporter_and_pathways_cover_every_self_managed_check():
+def test_reporter_and_pathways_cover_the_managed_track():
     with open(os.path.join(ROOT, 'services', 'ec2', 'ec2.reporter.json'), encoding='utf-8') as f:
         rep = json.load(f)
     methods = {m[6:].lower() for m in dir(Ec2Instance) if m.startswith('_check')}
+    assert [k for k in rep if k.startswith('EC2LikelySelfManaged')] == ['EC2LikelySelfManagedMessaging']
+    assert rep['EC2LikelySelfManagedMessaging']['criticality'] == 'I'
+    assert 'ec2likelyselfmanagedmessaging' in methods   # --rules filter matches the method name
     track = {t['id']: t for t in loadPathways()['tracks']}['managed']
-    rules = {p['rule'] for p in track['pathways']}
-    for check in SELF_MANAGED_PORTS:
-        assert check in rep and rep[check]['criticality'] == 'I'
-        assert check.lower() in methods   # --rules filter matches the method name
-        assert check in rules
-    assert all(p.get('likely') is True for p in track['pathways'])
+    assert {p['rule'] for p in track['pathways']} == {'selfManagedDataStoreOnEc2', 'EC2LikelySelfManagedMessaging'}
+    assert all(p.get('likely') is True and p.get('match') for p in track['pathways'])
+    # Every engine name the data store check writes maps to exactly one pathway.
+    store = [p for p in track['pathways'] if p['rule'] == 'selfManagedDataStoreOnEc2']
+    for name in DATASTORE_PORTS.values():
+        assert sum(any(w in name.lower() for w in p['match']) for p in store) == 1, name
+
+
+# ------------------------------------------------------------ engine split ('match')
+def _ssmFinding(text, iid=IID):
+    return {'us-east-1': {f'SSM::{iid}': {'selfManagedDataStoreOnEc2': text}}}
+
+
+def test_data_store_finding_maps_to_its_engine_pathway():
+    detail = {'us-east-1': {
+        'SSM::i-1': {'selfManagedDataStoreOnEc2': 'Security group opens data store port(s) MySQL/MariaDB 3306 (sg-1) '
+                                                  '(port heuristic; instance not SSM-managed, no inventory)'},
+        'SSM::i-2': {'selfManagedDataStoreOnEc2': 'Data store server package(s) installed: redis'},
+        'SSM::i-3': {'selfManagedDataStoreOnEc2': 'Security group opens data store port(s) Redis/Valkey 6379 (sg-1), '
+                                                  'SQL Server 1433 (sg-1) (port heuristic; instance not SSM-managed, no inventory)'},
+        'EC2::i-4': {'EC2Graviton': 'x'},
+    }}
+    result = buildPathways([], loadPathways(), details={'ec2': detail})
+    p = _pathways(result)
+    assert p['ec2-db-to-rds']['count'] == 2 and p['ec2-db-to-rds']['check'] == 'selfManagedDataStoreOnEc2'
+    assert p['ec2-cache-to-elasticache']['count'] == 2
+    assert 'ec2-mongo-to-docdb' not in p
+    assert {t['id'] for t in result['tracks']} == {'managed'}
+
+
+def test_enriched_detail_matches_the_value_not_the_short_description():
+    # The report adds shortDesc to each detail entry; 'RabbitMQ' in the
+    # short description must not count as a RabbitMQ broker.
+    detail = {'us-east-1': {f'EC2::{IID}': {'EC2LikelySelfManagedMessaging': {
+        'criticality': 'I', 'shortDesc': 'Likely self-managed Kafka / RabbitMQ on EC2',
+        'value': 'Security group accepts Kafka 9092 (sg-1)'}}}}
+    p = _pathways(buildPathways([], loadPathways(), details={'ec2': detail}))
+    assert p['ec2-kafka-to-msk']['count'] == 1
+    assert 'ec2-rabbitmq-to-amazonmq' not in p
+
+
+def test_match_pathways_need_details():
+    findings = [row('selfManagedDataStoreOnEc2', 'SSM::i-1')]
+    assert buildPathways(findings, loadPathways()) == {'tracks': [], 'total': 0}
+
+
+def test_match_pathway_savings_use_the_instance_id():
+    coh = {'recommendations': [rec('r1', 9.0, 'arn:aws:ec2:us-east-1:111111111111:instance/' + IID)]}
+    result = buildPathways([], loadPathways(), coh, details={'ec2': _ssmFinding('Kafka 9092')})
+    assert result['tracks'] == []   # 'kafka' is matched on the messaging check only
+    details = {'ec2': {'us-east-1': {f'EC2::{IID}': {'EC2LikelySelfManagedMessaging': 'Security group accepts Kafka 9092 (sg-1)'},
+                                     f'SSM::{IID}': {'selfManagedDataStoreOnEc2': 'MongoDB 27017 (sg-1)'}}}}
+    result = buildPathways([], loadPathways(), coh, details=details)
+    p = _pathways(result)
+    assert p['ec2-kafka-to-msk']['savings'] == 9.0 and p['ec2-mongo-to-docdb']['savings'] == 9.0
+    assert result['savings'] == 9.0
+
+
+def test_service_details_reads_the_scan_results():
+    api = {'ec2': {'summary': {}, 'detail': _ssmFinding('x')}, 'customPage_coh': {'recommendations': []}, '__metadata': 1}
+    assert serviceDetails(api) == {'ec2': _ssmFinding('x')}
+    assert serviceDetails(None) == {}
+
+
+def test_basic_custom_page_fallback_uses_details():
+    from Screener import Screener
+    detail = _ssmFinding('Security group opens data store port(s) PostgreSQL 5432 (sg-1) (port heuristic)')
+    api = {'ec2': {'summary': {'selfManagedDataStoreOnEc2': {
+        'criticality': 'L', '__categoryMain': 'S', 'shortDesc': 'x',
+        '__affectedResources': {'us-east-1': [f'SSM::{IID}']}}}, 'detail': detail}}
+    data = Screener.generateBasicCustomPageData(api)['customPage_modernize']
+    assert _pathways(data)['ec2-db-to-rds']['count'] == 1
 
 
 # ------------------------------------------------------------ COH savings
@@ -150,7 +225,7 @@ MODEL = {'tracks': [
         {'id': 'ec2-g', 'name': 'EC2 to Graviton', 'service': 'ec2', 'rule': 'EC2Graviton', 'target': 'G', 'why': 'w'},
         {'id': 'ec2-n', 'name': 'EC2 new gen', 'service': 'ec2', 'rule': 'EC2NewGen', 'target': 'N', 'why': 'w'}]},
     {'id': 'managed', 'name': 'Managed', 'pathways': [
-        {'id': 'cache', 'name': 'Redis', 'service': 'ec2', 'rule': 'EC2LikelySelfManagedCache', 'likely': True,
+        {'id': 'cache', 'name': 'Redis', 'service': 'ec2', 'rule': 'EC2LikelySelfManagedMessaging', 'likely': True,
          'target': 'ElastiCache', 'why': 'w'}]},
 ]}
 
@@ -168,7 +243,7 @@ def test_resource_key_normalises_ids():
 
 def test_savings_match_resources_and_count_each_recommendation_once():
     findings = [row('EC2Graviton', 'EC2::i-1'), row('EC2Graviton', 'EC2::i-2'),
-                row('EC2NewGen', 'EC2::i-1'), row('EC2LikelySelfManagedCache', 'EC2::i-3'),
+                row('EC2NewGen', 'EC2::i-1'), row('EC2LikelySelfManagedMessaging', 'EC2::i-3'),
                 row('EC2Graviton', 'EC2::i-9', status='Suppressed')]
     coh = {'recommendations': [
         rec('r1', 40.0, 'arn:aws:ec2:us-east-1:111111111111:instance/i-1'),
@@ -204,6 +279,8 @@ def test_output_generator_passes_coh_to_modernize():
     from utils.OutputGenerator import OutputGenerator
     og = OutputGenerator.__new__(OutputGenerator)
     data = og._extract_modernize({'findings': [row('EC2Graviton', 'EC2::i-1')]},
-                                 {'recommendations': [rec('r1', 12.0, 'i-1')]})
+                                 {'recommendations': [rec('r1', 12.0, 'i-1')]},
+                                 {'ec2': {'detail': _ssmFinding('Redis/Valkey 6379 (sg-1)', 'i-1')}})
     assert _pathways(data)['ec2-graviton']['savings'] == 12.0
+    assert _pathways(data)['ec2-cache-to-elasticache']['savings'] == 12.0
     assert data['savings'] == 12.0

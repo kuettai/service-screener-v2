@@ -10,6 +10,13 @@ When the scan also has Cost Optimization Hub data (customPage_coh), a pathway
 gets 'savings': the estimated monthly savings of the COH recommendations whose
 resource is one of the pathway's flagged resources. No COH data, no match: no
 'savings' key.
+
+A pathway with 'match' (a list of lower-case words) splits one check by engine:
+it counts the resources whose finding text for that check (the scan's per
+service 'detail', region -> resource -> {check: text}) holds one of the words.
+selfManagedDataStoreOnEc2 names the engine (port name or server package), so
+the managed track maps it to RDS, ElastiCache, OpenSearch and so on without a
+second finding on the same instance.
 """
 import json
 import os
@@ -70,12 +77,40 @@ def _matchSavings(resources, index):
     return matched
 
 
-def buildPathways(findings, model=None, coh=None):
+def serviceDetails(apiResultArray):
+    """{service: detail} from the scan results ({'ec2': {'detail': {...}}, ...})."""
+    out = {}
+    for service, data in (apiResultArray or {}).items():
+        if isinstance(data, dict) and isinstance(data.get('detail'), dict):
+            out[str(service).lower()] = data['detail']
+    return out
+
+
+def _matchedResources(details, service, rule, words):
+    """{(region, resource id)} whose finding text for rule holds one of words."""
+    hits = set()
+    regions = (details or {}).get(service)
+    for region, resources in (regions.items() if isinstance(regions, dict) else ()):
+        for rid, checks in (resources.items() if isinstance(resources, dict) else ()):
+            if not isinstance(checks, dict) or rule not in checks:
+                continue
+            # The finding text, or {'value': text, 'shortDesc': ...} once the
+            # report has enriched the detail: match the text only.
+            value = checks[rule]
+            text = str(value.get('value', '') if isinstance(value, dict) else value).lower()
+            if any(w in text for w in words):
+                hits.add((region, rid))
+    return hits
+
+
+def buildPathways(findings, model=None, coh=None, details=None):
     """Count flagged resources per pathway.
 
     findings: rows shaped like customPage_findings.findings
               ({'service': 'EC2', 'Check': 'EC2Graviton', 'Status': 'New', ...}).
     coh:      customPage_coh (optional), for estimated monthly savings.
+    details:  {service: detail} (optional, see serviceDetails), for 'match'
+              pathways. Without it those pathways count nothing.
     Returns {'tracks': [...], 'total': N}; 'total' counts flags, so a resource
     on two pathways counts twice. Savings never count one recommendation twice
     within a track, or within the page total.
@@ -113,7 +148,14 @@ def buildPathways(findings, model=None, coh=None):
             rule = p.get('rule')
             if not service or not rule:
                 continue
-            n = counts.get((service, rule), 0)
+            words = [str(w).lower() for w in p.get('match') or [] if w]
+            if words:
+                hits = _matchedResources(details, service, rule, words)
+                n = len(hits)
+                flagged = {resourceKey(rid) for _, rid in hits}
+            else:
+                n = counts.get((service, rule), 0)
+                flagged = resources.get((service, rule), ())
             if n <= 0:
                 continue
             item = {
@@ -128,7 +170,7 @@ def buildPathways(findings, model=None, coh=None):
             }
             if p.get('likely'):
                 item['likely'] = True
-            saved = _matchSavings(resources.get((service, rule), ()), index)
+            saved = _matchSavings(flagged, index)
             if saved:
                 item['savings'] = round(sum(saved.values()), 2)
                 trackSaved.update(saved)

@@ -125,9 +125,9 @@ describe('ModernizePage', () => {
           {
             id: 'managed', name: 'Self-managed to managed', description: 'Inferred from ports.', count: 2, savings: 7.25,
             pathways: [
-              { ...pathway('ec2-cache', 'Redis / Memcached on EC2', 'EC2', 'EC2LikelySelfManagedCache', 1, 'Amazon ElastiCache'),
+              { ...pathway('ec2-cache', 'Redis / Valkey / Memcached on EC2', 'EC2', 'selfManagedDataStoreOnEc2', 1, 'Amazon ElastiCache'),
                 likely: true, savings: 7.25 },
-              { ...pathway('ec2-kafka', 'Kafka on EC2', 'EC2', 'EC2LikelySelfManagedKafka', 1, 'Amazon MSK'), likely: true }
+              { ...pathway('ec2-kafka', 'Kafka on EC2', 'EC2', 'EC2LikelySelfManagedMessaging', 1, 'Amazon MSK'), likely: true }
             ]
           },
           DATA.customPage_modernize.tracks[1]
@@ -146,7 +146,7 @@ describe('ModernizePage', () => {
     // A track without matched savings keeps the plain columns.
     const db = screen.getByRole('table', { name: 'Database moves pathways' });
     expect(within(db).queryByText('COH savings on these resources')).toBeNull();
-    expect(screen.getByText(/inferred from security group ports/)).toBeTruthy();
+    expect(screen.getByText(/inferred from security group ports, or from SSM Inventory/)).toBeTruthy();
     expect(screen.getByText(/one recommendation can\s+show on several rows/)).toBeTruthy();
   });
 
