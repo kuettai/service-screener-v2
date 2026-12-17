@@ -5,6 +5,11 @@ track -> pathway -> (service, check id, suggested target, why). Each pathway
 counts the active (not suppressed) findings rows of its check, the same rows
 the Findings page shows. Pathways with no resources are dropped, and so are
 tracks left with no pathways.
+
+When the scan also has Cost Optimization Hub data (customPage_coh), a pathway
+gets 'savings': the estimated monthly savings of the COH recommendations whose
+resource is one of the pathway's flagged resources. No COH data, no match: no
+'savings' key.
 """
 import json
 import os
@@ -28,18 +33,58 @@ def _rowCount(row):
     return n
 
 
-def buildPathways(findings, model=None):
+def resourceKey(value):
+    """'EC2::i-1', 'arn:aws:ec2:us-east-1:1:instance/i-1' and 'i-1' all -> 'i-1'."""
+    s = str(value or '').strip()
+    if '::' in s:
+        s = s.rsplit('::', 1)[1]
+    return s.rsplit('/', 1)[-1].rsplit(':', 1)[-1]
+
+
+def _savingsIndex(coh):
+    """{resource key: {recommendation id: monthly savings}} from customPage_coh."""
+    index = {}
+    recs = (coh or {}).get('recommendations') if isinstance(coh, dict) else None
+    for i, rec in enumerate(recs or []):
+        if not isinstance(rec, dict):
+            continue
+        amount = rec.get('monthly_savings', rec.get('estimatedMonthlySavings'))
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount <= 0:
+            continue
+        recId = str(rec.get('id') or i)
+        resources = rec.get('affected_resources', rec.get('affectedResources')) or []
+        for res in resources if isinstance(resources, list) else []:
+            ids = [res.get('id'), res.get('arn')] if isinstance(res, dict) else [res]
+            for rid in ids:
+                key = resourceKey(rid)
+                if key:
+                    index.setdefault(key, {})[recId] = float(amount)
+    return index
+
+
+def _matchSavings(resources, index):
+    """{recommendation id: monthly savings} for the given resource keys."""
+    matched = {}
+    for key in resources:
+        matched.update(index.get(key, {}))
+    return matched
+
+
+def buildPathways(findings, model=None, coh=None):
     """Count flagged resources per pathway.
 
     findings: rows shaped like customPage_findings.findings
               ({'service': 'EC2', 'Check': 'EC2Graviton', 'Status': 'New', ...}).
+    coh:      customPage_coh (optional), for estimated monthly savings.
     Returns {'tracks': [...], 'total': N}; 'total' counts flags, so a resource
-    on two pathways counts twice.
+    on two pathways counts twice. Savings never count one recommendation twice
+    within a track, or within the page total.
     """
     if model is None:
         model = loadPathways()
 
     counts = {}
+    resources = {}
     for row in findings or []:
         if not isinstance(row, dict):
             continue
@@ -51,11 +96,18 @@ def buildPathways(findings, model=None):
             continue
         key = (service, str(check))
         counts[key] = counts.get(key, 0) + _rowCount(row)
+        rid = resourceKey(row.get('ResourceID'))
+        if rid:
+            resources.setdefault(key, set()).add(rid)
+
+    index = _savingsIndex(coh)
+    allSaved = {}
 
     tracks = []
     total = 0
     for track in model.get('tracks', []):
         pathways = []
+        trackSaved = {}
         for p in track.get('pathways', []):
             service = str(p.get('service', '')).lower()
             rule = p.get('rule')
@@ -64,7 +116,7 @@ def buildPathways(findings, model=None):
             n = counts.get((service, rule), 0)
             if n <= 0:
                 continue
-            pathways.append({
+            item = {
                 'id': p.get('id', service + '-' + rule),
                 'name': p.get('name', rule),
                 # Upper-case, like the Findings rows, for the Findings link.
@@ -73,20 +125,34 @@ def buildPathways(findings, model=None):
                 'count': n,
                 'target': p.get('target', ''),
                 'why': p.get('why', ''),
-            })
+            }
+            if p.get('likely'):
+                item['likely'] = True
+            saved = _matchSavings(resources.get((service, rule), ()), index)
+            if saved:
+                item['savings'] = round(sum(saved.values()), 2)
+                trackSaved.update(saved)
+            pathways.append(item)
         if not pathways:
             continue
         trackTotal = sum(p['count'] for p in pathways)
         total += trackTotal
-        tracks.append({
+        out = {
             'id': track.get('id', ''),
             'name': track.get('name', ''),
             'description': track.get('description', ''),
             'count': trackTotal,
             'pathways': pathways,
-        })
+        }
+        if trackSaved:
+            out['savings'] = round(sum(trackSaved.values()), 2)
+            allSaved.update(trackSaved)
+        tracks.append(out)
 
-    return {'tracks': tracks, 'total': total}
+    result = {'tracks': tracks, 'total': total}
+    if allSaved:
+        result['savings'] = round(sum(allSaved.values()), 2)
+    return result
 
 
 class Modernize(CustomObject):

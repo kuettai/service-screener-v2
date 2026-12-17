@@ -37,6 +37,44 @@ def _toYear(val):
     return int(m.group(1)) if m else None
 
 
+# Well-known server ports. A security group on the instance that accepts one of
+# them suggests the engine runs on the instance itself (self-managed). Inferred
+# from ports only, so the checks say "likely".
+SELF_MANAGED_PORTS = {
+    'EC2LikelySelfManagedCache': {6379: 'Redis', 11211: 'Memcached'},
+    'EC2LikelySelfManagedKafka': {9092: 'Kafka'},
+    'EC2LikelySelfManagedSearch': {9200: 'Elasticsearch/OpenSearch', 9300: 'Elasticsearch/OpenSearch'},
+    'EC2LikelySelfManagedRelationalDB': {3306: 'MySQL', 5432: 'PostgreSQL', 1433: 'SQL Server', 1521: 'Oracle'},
+    'EC2LikelySelfManagedMongoDB': {27017: 'MongoDB'},
+    'EC2LikelySelfManagedRabbitMQ': {5672: 'RabbitMQ'},
+}
+# shortcut: wider TCP ranges (e.g. 0-65535, 1024-65535) say nothing about the
+# engine, so they are ignored; raise this if real fleets use wide app ranges.
+SELF_MANAGED_MAX_RANGE = 100
+
+
+def selfManagedPorts(groups):
+    """{check: ['Redis 6379 (sg-1)', ...]} for TCP ingress rules (any source) on
+    the well-known ports of SELF_MANAGED_PORTS. 'All traffic' and wide ranges
+    are skipped."""
+    hits = {}
+    for group in groups or []:
+        gid = group.get('GroupId', '')
+        for perm in group.get('IpPermissions', []) or []:
+            if str(perm.get('IpProtocol')) != 'tcp':
+                continue
+            lo, hi = perm.get('FromPort'), perm.get('ToPort')
+            if not isinstance(lo, int) or not isinstance(hi, int) or hi - lo > SELF_MANAGED_MAX_RANGE:
+                continue
+            for check, ports in SELF_MANAGED_PORTS.items():
+                for port, name in ports.items():
+                    if lo <= port <= hi:
+                        hit = f"{name} {port} ({gid})"
+                        if hit not in hits.setdefault(check, []):
+                            hits[check].append(hit)
+    return hits
+
+
 class Ec2Instance(Evaluator):
     def __init__(self, ec2InstanceData,ec2Client, cwClient):
         super().__init__()
@@ -1024,3 +1062,48 @@ class Ec2Instance(Evaluator):
             self.results[key] = [0, f"Unable to evaluate security group(s) {', '.join(unreadable)}"]
         else:
             self.results[key] = [1, 'No vsock-proxy port open to the internet']
+
+    def _instanceGroups(self):
+        """Every security group on the instance and its network interfaces. Reads
+        the region-wide describe_security_groups cache of Ec2.py when it is
+        filled, else one shared describe per group. Unreadable groups are skipped."""
+        inst = self.ec2InstanceData
+        ids = {g.get('GroupId') for g in inst.get('SecurityGroups', []) or []}
+        for eni in inst.get('NetworkInterfaces', []) or []:
+            ids.update(g.get('GroupId') for g in eni.get('Groups', []) or [])
+        cached = Config.get(acctKey('ec2::allsgs::' + self.ec2Client.meta.region_name), None) or {}
+        groups = []
+        for gid in sorted(i for i in ids if i):
+            if gid in cached:
+                groups.append(cached[gid])
+                continue
+            try:
+                groups.extend(self._describeSecurityGroup(gid))
+            except botocore.exceptions.ClientError:
+                continue
+        return groups
+
+    def _selfManaged(self, check):
+        if (self.ec2InstanceData.get('State') or {}).get('Name') in ('shutting-down', 'terminated'):
+            return
+        hits = self._memo('selfManagedPorts', lambda: selfManagedPorts(self._instanceGroups()))
+        if hits.get(check):
+            self.results[check] = [-1, 'Security group accepts ' + ', '.join(hits[check])]
+
+    def _checkEC2LikelySelfManagedCache(self):
+        self._selfManaged('EC2LikelySelfManagedCache')
+
+    def _checkEC2LikelySelfManagedKafka(self):
+        self._selfManaged('EC2LikelySelfManagedKafka')
+
+    def _checkEC2LikelySelfManagedSearch(self):
+        self._selfManaged('EC2LikelySelfManagedSearch')
+
+    def _checkEC2LikelySelfManagedRelationalDB(self):
+        self._selfManaged('EC2LikelySelfManagedRelationalDB')
+
+    def _checkEC2LikelySelfManagedMongoDB(self):
+        self._selfManaged('EC2LikelySelfManagedMongoDB')
+
+    def _checkEC2LikelySelfManagedRabbitMQ(self):
+        self._selfManaged('EC2LikelySelfManagedRabbitMQ')

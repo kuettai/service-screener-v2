@@ -1,5 +1,5 @@
 {
-  "_comment": "Modernize page model. Each pathway counts the resources one existing check flagged (active findings only). 'service' is the scanner service name and 'rule' the check id in services/<service>/<service>.reporter.json; tests/test_modernize_pathways.py fails if a rule id goes missing.",
+  "_comment": "Modernize page model. Each pathway counts the resources one existing check flagged (active findings only). 'service' is the scanner service name and 'rule' the check id in services/<service>/<service>.reporter.json; tests/test_modernize_pathways.py fails if a rule id goes missing. 'likely': true marks a pathway inferred from indirect signals (ports), shown as Likely on the page.",
   "tracks": [
     {
       "id": "graviton",
@@ -121,6 +121,31 @@
         {"id": "aurora-standard", "name": "Aurora I/O-Optimized to Standard", "service": "rds", "rule": "AuroraStorageTypeToUseStnd",
          "target": "Aurora Standard",
          "why": "I/O is low; Standard storage likely costs less."}
+      ]
+    },
+    {
+      "id": "managed",
+      "name": "Self-managed to managed",
+      "description": "Engines that likely run on EC2, inferred from the ports their security groups accept. Confirm on the instance before you plan the move.",
+      "pathways": [
+        {"id": "ec2-cache-to-elasticache", "name": "Redis / Memcached on EC2", "service": "ec2", "rule": "EC2LikelySelfManagedCache", "likely": true,
+         "target": "Amazon ElastiCache (Valkey / Redis OSS / Memcached)",
+         "why": "A security group accepts 6379 or 11211. ElastiCache takes over patching, failover and backups."},
+        {"id": "ec2-kafka-to-msk", "name": "Kafka on EC2", "service": "ec2", "rule": "EC2LikelySelfManagedKafka", "likely": true,
+         "target": "Amazon MSK",
+         "why": "A security group accepts 9092. MSK runs the brokers and the cluster metadata for you."},
+        {"id": "ec2-search-to-opensearch", "name": "Elasticsearch / OpenSearch on EC2", "service": "ec2", "rule": "EC2LikelySelfManagedSearch", "likely": true,
+         "target": "Amazon OpenSearch Service",
+         "why": "A security group accepts 9200 or 9300. OpenSearch Service handles nodes, upgrades and snapshots."},
+        {"id": "ec2-db-to-rds", "name": "MySQL / PostgreSQL / SQL Server / Oracle on EC2", "service": "ec2", "rule": "EC2LikelySelfManagedRelationalDB", "likely": true,
+         "target": "Amazon RDS or Aurora",
+         "why": "A security group accepts 3306, 5432, 1433 or 1521. RDS takes over patching, backups and Multi-AZ failover."},
+        {"id": "ec2-mongo-to-docdb", "name": "MongoDB on EC2", "service": "ec2", "rule": "EC2LikelySelfManagedMongoDB", "likely": true,
+         "target": "Amazon DocumentDB (with MongoDB compatibility)",
+         "why": "A security group accepts 27017. DocumentDB runs the cluster and storage for you."},
+        {"id": "ec2-rabbitmq-to-amazonmq", "name": "RabbitMQ on EC2", "service": "ec2", "rule": "EC2LikelySelfManagedRabbitMQ", "likely": true,
+         "target": "Amazon MQ for RabbitMQ",
+         "why": "A security group accepts 5672. Amazon MQ runs the brokers for you."}
       ]
     }
   ]

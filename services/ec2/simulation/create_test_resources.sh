@@ -251,6 +251,14 @@ SG_ID=$(aws_ec2 create-security-group \
     --query 'GroupId' --output text)
 save_resource "SG_ID" "$SG_ID"
 
+# EC2LikelySelfManagedCache / Kafka / RelationalDB (Modernize page): the
+# instances below accept Redis 6379, Kafka 9092 and MySQL 3306 from inside the VPC.
+aws_ec2 authorize-security-group-ingress --group-id "$SG_ID" --ip-permissions \
+    'IpProtocol=tcp,FromPort=6379,ToPort=6379,IpRanges=[{CidrIp=172.31.0.0/16}]' \
+    'IpProtocol=tcp,FromPort=9092,ToPort=9092,IpRanges=[{CidrIp=172.31.0.0/16}]' \
+    'IpProtocol=tcp,FromPort=3306,ToPort=3306,IpRanges=[{CidrIp=172.31.0.0/16}]' >/dev/null \
+    || log "SKIP self-managed port rules on $SG_ID"
+
 # FAIL scenario: t2.micro without explicit EBS optimization
 # t2.micro supports EBS optimization but doesn't enable it by default
 INSTANCE_NO_EBS_OPT=$(aws_ec2 run-instances \
