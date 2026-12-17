@@ -284,3 +284,47 @@ def test_output_generator_passes_coh_to_modernize():
     assert _pathways(data)['ec2-graviton']['savings'] == 12.0
     assert _pathways(data)['ec2-cache-to-elasticache']['savings'] == 12.0
     assert data['savings'] == 12.0
+
+
+# ------------------------------------------------------------ wording pinned to Ec2SSM
+def _storeText(obj):
+    obj._checkSelfManagedDataStoreOnEc2()
+    return obj.results['selfManagedDataStoreOnEc2']
+
+
+def test_real_data_store_text_without_ssm_splits_by_engine():
+    """SSM not set up (instance not managed): selfManagedDataStoreOnEc2 still
+    flags on ports, and its real text lands on the right pathways."""
+    from services.ec2.drivers.Ec2SSM import Ec2SSM
+    group = sg('sg-1', perm(3306), perm(6379), perm(27017))
+    res = _storeText(Ec2SSM(IID, set(), {'InstanceId': IID, 'State': {'Name': 'running'}},
+                            None, {}, None, {}, [group]))
+    assert res[0] == -1
+    p = _pathways(buildPathways([], loadPathways(), details={'ec2': _ssmFinding(res[1])}))
+    assert {k: v['count'] for k, v in p.items()} == {
+        'ec2-db-to-rds': 1, 'ec2-cache-to-elasticache': 1, 'ec2-mongo-to-docdb': 1}
+
+
+def test_every_data_store_package_maps_to_one_pathway():
+    """A sample name for each DATASTORE_PACKAGES pattern, as SSM Inventory reports it."""
+    from services.ec2.drivers.Ec2SSM import DATASTORE_PACKAGES
+    samples = ['mysql-server', 'MariaDB-server', 'percona-server-server', 'postgresql15-server',
+               'postgresql-16', 'redis6', 'redis-server', 'valkey', 'mongodb-org-server', 'memcached',
+               'cassandra', 'elasticsearch', 'opensearch', 'oracle-database-ee-19c',
+               'Microsoft SQL Server 2019 (64-bit)']
+    for pattern in DATASTORE_PACKAGES:
+        assert any(pattern.search(s.lower()) for s in samples), pattern.pattern
+    store = [p for p in {t['id']: t for t in loadPathways()['tracks']}['managed']['pathways']
+             if p['rule'] == 'selfManagedDataStoreOnEc2']
+    for s in samples:
+        text = 'Data store server package(s) installed: ' + s
+        assert sum(any(w in text.lower() for w in p['match']) for p in store) == 1, s
+
+
+@pytest.mark.parametrize('value', [None, 42, ['MySQL 3306'], {'value': None}, {}, 'CouchDB 5984 (sg-1)'])
+def test_odd_or_unknown_detail_values_are_ignored(value):
+    detail = {'us-east-1': {f'SSM::{IID}': {'selfManagedDataStoreOnEc2': value}, 'junk': None}, 'bad': []}
+    result = buildPathways([], loadPathways(), details={'ec2': detail, 'rds': None})
+    p = _pathways(result)
+    # Only the list form still carries an engine word; nothing crashes.
+    assert set(p) <= {'ec2-db-to-rds'}
