@@ -72,7 +72,9 @@ const baseColumns = [
 
 const savingsColumn = {
   id: 'savings',
-  header: 'Est. savings (COH)',
+  // COH savings of any recommendation on the pathway's resources, not of this
+  // specific move; one recommendation can show on several rows.
+  header: 'COH savings on these resources',
   cell: p => (hasSavings(p) ? formatSavings(p.savings) : '-')
 };
 
@@ -114,7 +116,9 @@ const ModernizePage = ({ data }) => {
         {hasSavings(pageData) && (
           <Box variant="p">
             Estimated savings from Cost Optimization Hub for the flagged resources: <b>{formatSavings(pageData.savings)}</b>.
-            Each recommendation is counted once.
+            Each recommendation is counted once in the totals. A row shows the savings of any
+            COH recommendation on its resources, not only this move, so one recommendation can
+            show on several rows.
           </Box>
         )}
       </Container>

@@ -110,7 +110,7 @@ describe('ModernizePage', () => {
 
   it('shows no savings column or Likely note without COH data', () => {
     const { container } = render(<ModernizePage data={DATA} />);
-    expect(screen.queryByText('Est. savings (COH)')).toBeNull();
+    expect(screen.queryByText('COH savings on these resources')).toBeNull();
     expect(container.textContent).not.toMatch(/Cost Optimization Hub/);
     expect(container.textContent).not.toMatch(/Likely/);
     expect(columnsFor(DATA.customPage_modernize.tracks[0]).map(c => c.id)).not.toContain('savings');
@@ -136,7 +136,7 @@ describe('ModernizePage', () => {
     };
     render(<ModernizePage data={data} />);
     const table = screen.getByRole('table', { name: 'Self-managed to managed pathways' });
-    expect(within(table).getByText('Est. savings (COH)')).toBeTruthy();
+    expect(within(table).getByText('COH savings on these resources')).toBeTruthy();
     const rows = within(table).getAllByRole('row');
     expect(within(rows[1]).getByText('Likely')).toBeTruthy();
     expect(within(rows[1]).getByText('$7.25/month')).toBeTruthy();
@@ -145,8 +145,9 @@ describe('ModernizePage', () => {
     expect(screen.getByText(/Estimated savings \(Cost Optimization Hub\): \$7\.25\/month/)).toBeTruthy();
     // A track without matched savings keeps the plain columns.
     const db = screen.getByRole('table', { name: 'Database moves pathways' });
-    expect(within(db).queryByText('Est. savings (COH)')).toBeNull();
+    expect(within(db).queryByText('COH savings on these resources')).toBeNull();
     expect(screen.getByText(/inferred from security group ports/)).toBeTruthy();
+    expect(screen.getByText(/one recommendation can\s+show on several rows/)).toBeTruthy();
   });
 
   it('formats savings in US dollars per month', () => {
