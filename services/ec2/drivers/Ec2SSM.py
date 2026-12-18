@@ -36,7 +36,10 @@ MESSAGING_MAX_RANGE = DATASTORE_MAX_RANGE
 # python3-kafka, kafkacat, rabbitmq-c, amqp-tools) do not match.
 MESSAGING_PACKAGES = {
     'Kafka': [re.compile(p) for p in (
-        r'^kafka(-server)?$', r'^confluent-(server|kafka|platform|community)(-[\d.]+)?$')],
+        # kafka, kafka-server, apache-kafka, kafka_2.13, kafka_2.13-3.6.0
+        r'^(apache-)?kafka(_[\d.]+)?(-server)?(-[\d.]+)?$',
+        # confluent-server, confluent-kafka-2.12, confluent-kafka-server, confluent-community-2.13
+        r'^confluent-(server|kafka|platform|community)(-server)?(-[\d.]+)?$')],
     'RabbitMQ': [re.compile(p) for p in (r'^rabbitmq-server$', r'^rabbitmq server( [\d.]+)?$')],
 }
 
@@ -272,7 +275,8 @@ class Ec2SSM(Evaluator):
                 self.results[key] = [-1, text]
             elif ports:
                 self.results[key] = [0, f"Security group accepts {', '.join(ports)} but SSM Inventory shows no "
-                                        "broker server package (a proxy, a client, or a broker not installed from a package)"]
+                                        "broker server package, so it is not flagged: likely a proxy or a client. "
+                                        "A broker installed from a tarball is not in inventory; check the instance"]
             return
 
         if ports:

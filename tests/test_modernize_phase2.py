@@ -184,11 +184,27 @@ def test_both_checks_share_one_inventory_read():
     assert obj.results[KEY][1].startswith('Confirmed by SSM Inventory: Kafka (kafka)')
 
 
+def test_inventory_pages_are_all_read():
+    ssm = _client('ssm')
+    with Stubber(ssm) as st:
+        st.add_response('list_inventory_entries', {'TypeName': 'AWS:Application', 'InstanceId': IID,
+                                                   'Entries': [{'Name': 'bash'}], 'NextToken': 't1'}, INV)
+        st.add_response('list_inventory_entries', {'TypeName': 'AWS:Application', 'InstanceId': IID,
+                                                   'Entries': [{'Name': 'kafka_2.13'}]}, dict(INV, NextToken='t1'))
+        res = _messaging(_ssm(groups=[sg('sg-1', perm(22))], ssm=ssm))
+        st.assert_no_pending_responses()
+    assert res == [-1, 'Confirmed by SSM Inventory: Kafka (kafka_2.13)']
+
+
 @pytest.mark.parametrize('name, engine', [
     ('kafka', 'Kafka'), ('Kafka-Server', 'Kafka'), ('confluent-server', 'Kafka'), ('confluent-kafka-2.12', 'Kafka'),
     ('confluent-platform', 'Kafka'), ('rabbitmq-server', 'RabbitMQ'), ('RabbitMQ Server 3.12.0', 'RabbitMQ'),
+    ('kafka_2.13', 'Kafka'), ('kafka_2.13-3.6.0', 'Kafka'), ('apache-kafka', 'Kafka'),
+    ('confluent-kafka-server', 'Kafka'), ('confluent-community-2.13', 'Kafka'),
     ('librdkafka', None), ('python3-kafka', None), ('kafkacat', None), ('confluent-kafka-python', None),
-    ('rabbitmq-c', None), ('amqp-tools', None), ('librabbitmq4', None)])
+    ('librdkafka1', None), ('librdkafka-devel', None), ('kcat', None), ('kafka-python', None),
+    ('confluent-librdkafka', None), ('confluent-schema-registry', None), ('kafka-clients', None),
+    ('rabbitmq-c', None), ('amqp-tools', None), ('librabbitmq4', None), ('python3-pika', None)])
 def test_broker_package_names(name, engine):
     got = [e for e, pats in MESSAGING_PACKAGES.items() if any(p.search(name.lower()) for p in pats)]
     assert got == ([engine] if engine else [])
