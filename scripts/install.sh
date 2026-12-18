@@ -175,6 +175,8 @@ if [ "$DRY_RUN" -eq 0 ]; then
     echo '  echo "Clone the repo and run scripts/install.sh again." >&2'
     echo '  exit 1'
     echo 'fi'
+    echo '# main.py reads services/ and writes output.zip relative to the current folder.'
+    echo 'cd "${main%/*}" || exit 1'
     echo 'exec "$venv_python" "$main" "$@"'
   } > "$WRAPPER"
   chmod +x "$WRAPPER"

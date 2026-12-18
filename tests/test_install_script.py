@@ -65,6 +65,25 @@ def test_dry_run_no_ui_skips_node(tmp_path):
     assert 'AdminLTE' in proc.stdout
 
 
+def test_screener_runs_from_the_clone_and_bashrc_line_is_added_once(tmp_path):
+    # A stub venv python: -m pip / -c version checks pass, a scan prints its folder.
+    venv = tmp_path / 'venv'
+    (venv / 'bin').mkdir(parents=True)
+    stub = venv / 'bin' / 'python'
+    stub.write_text('#!/bin/sh\ncase "$1" in -m|-c) exit 0 ;; esac\npwd\n')
+    stub.chmod(0o755)
+    for _ in range(2):
+        proc, home = _run(tmp_path, '--no-ui', '--venv', str(venv))
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+    bashrc = (home / '.bashrc').read_text()
+    assert bashrc.count('# service-screener-v2: add ~/.local/bin to PATH') == 1
+    # CloudShell starts in the home folder; main.py needs the clone as its folder.
+    scan = subprocess.run([str(home / '.local' / 'bin' / 'screener')], cwd=str(home),
+                          capture_output=True, text=True, timeout=30)
+    assert scan.returncode == 0, scan.stderr
+    assert os.path.realpath(scan.stdout.strip()) == os.path.realpath(ROOT)
+
+
 def test_dry_run_rejects_a_missing_python(tmp_path):
     proc, _ = _run(tmp_path, '--dry-run', '--python', str(tmp_path / 'no-python'),
                    '--venv', str(tmp_path / 'venv'))
