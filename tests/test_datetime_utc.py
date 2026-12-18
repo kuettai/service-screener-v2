@@ -73,3 +73,17 @@ def test_mcp_cache_scanned_at_format(tmp_path):
     assert got.endswith('Z') and '+' not in got, got
     parsed = datetime.fromisoformat(got[:-1])
     assert parsed.tzinfo is None
+
+
+def test_mcp_cache_loaded_scanned_at_is_utc_on_non_utc_host(tmp_path, utc_plus_8):
+    # Loaded files used to stamp LOCAL mtime with 'Z': 8 hours off on UTC+8.
+    spec = importlib.util.spec_from_file_location(
+        'ssv2_mcp_cache', os.path.join(ROOT, 'usecases', 'mcp', 'mcp_server', 'cache.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    cm = object.__new__(mod.CacheManager)
+    f = tmp_path / 'api-full.json'
+    f.write_text('{}')
+    os.utime(f, (1_700_000_000, 1_700_000_000))  # 2023-11-14T22:13:20Z
+
+    assert cm._load_with_metadata(f)['scanned_at'] == '2023-11-14T22:13:20Z'

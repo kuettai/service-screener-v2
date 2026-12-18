@@ -102,7 +102,7 @@ class CacheManager:
         mtime = path.stat().st_mtime
         return {
             "source": str(path),
-            "scanned_at": datetime.fromtimestamp(mtime).isoformat() + "Z",
+            "scanned_at": datetime.fromtimestamp(mtime, timezone.utc).replace(tzinfo=None).isoformat() + "Z",
             "age_seconds": time.time() - mtime,
             "data": data
         }
@@ -128,7 +128,7 @@ class CacheManager:
         mtime = max(f.stat().st_mtime for f in FORK_DIR.iterdir() if f.suffix == ".json")
         return {
             "source": str(FORK_DIR),
-            "scanned_at": datetime.fromtimestamp(mtime).isoformat() + "Z",
+            "scanned_at": datetime.fromtimestamp(mtime, timezone.utc).replace(tzinfo=None).isoformat() + "Z",
             "age_seconds": time.time() - mtime,
             "data": results
         }

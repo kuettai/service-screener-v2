@@ -20,6 +20,8 @@ from utils.Tools import checkIsPrivateIp  # noqa: E402
     ('172.16.0.0/12', True), ('192.168.1.0/24', True),
     ('0.0.0.0/0', False), ('0.0.0.0/1', False), ('8.8.8.8/32', False),
     ('192.0.0.0/8', False), ('10.0.0.0/7', False), ('172.0.0.0/8', False),
+    ('172.31.5.0/24', True), ('172.32.0.0/16', False), ('100.64.0.0/10', False),
+    ('::/0', False), ('fc00::/7', True), ('2600::/16', False),
 ])
 def test_private_judges_whole_range(cidr, private):
     assert checkIsPrivateIp(cidr) is private

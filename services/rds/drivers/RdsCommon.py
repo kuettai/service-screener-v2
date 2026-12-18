@@ -381,7 +381,8 @@ class RdsCommon(Evaluator):
                 _warn("Unable to identify potential latest engine version")
                 if e.response['Error']['Code'] == 'InvalidParameterCombination':
                     self.results['LatestInstanceGeneration'] = [-1, '**DEPRECIATED**' + self.db['DBInstanceClass']]
-                self.results['LatestInstanceGeneration'] = [-1, '_ERROR_']
+                else:
+                    self.results['LatestInstanceGeneration'] = [-1, '_ERROR_']
                 return
         else:
             compressedLists = Config.get(key + '::zip')
