@@ -273,7 +273,9 @@ step_e2e() {
         stop_e2e_emulator
     fi
     DETAIL="port $E2E_PORT, $(grep -m1 -oE '[0-9]+ services seeded' "$LOG" || echo 'seed or scan failed')"
-    DETAIL="$DETAIL, $(grep -m1 -oE 'Total Resources scanned: [0-9]+' "$LOG_DIR/e2e/summary.txt" 2>/dev/null || true)"
+    local total
+    total=$(grep -m1 -oE 'Total Resources scanned: [0-9]+' "$LOG_DIR/e2e/summary.txt" 2>/dev/null)
+    [ -n "$total" ] && DETAIL="$DETAIL, $total"
     # Undo what the seeds and the scan wrote (docs/dev-agents.md, End-to-end scan),
     # but only files that were not there before this run.
     after=$(untracked_run_files)
