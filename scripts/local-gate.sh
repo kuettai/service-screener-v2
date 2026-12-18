@@ -141,8 +141,9 @@ step_pytest() {
 step_bandit() {
     # CI scans a fresh checkout. Leave out what only a local tree has: this venv
     # (when it sits in the repo) and cloudscape-ui/node_modules.
-    local exclude="./cloudscape-ui/node_modules"
-    case "$VENV" in "$ROOT"/*) exclude="$exclude,./${VENV#"$ROOT"/}" ;; esac
+    # The default .venv-gate goes too when SSV2_GATE_VENV points elsewhere.
+    local exclude="./cloudscape-ui/node_modules,./.venv-gate"
+    case "$VENV" in "$ROOT"/.venv-gate) ;; "$ROOT"/*) exclude="$exclude,./${VENV#"$ROOT"/}" ;; esac
     bandit -r . --skip B310 -lll -iii -x "$exclude" -q -f json -o "$LOG_DIR/bandit.json"
     local rc=$?
     DETAIL=$("$PY" - "$LOG_DIR/bandit.json" <<'EOF'
@@ -163,9 +164,15 @@ step_vitest() {
         echo "$DETAIL"
         return 3
     fi
-    (cd cloudscape-ui && npm ci --no-audit --no-fund && npm run test:run && npm run build)
+    local build="not run"
+    (cd cloudscape-ui && npm ci --no-audit --no-fund && npm run test:run)
     local rc=$?
-    DETAIL="$(sed -E 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -E '^ *Tests ' | tail -1 | sed -E 's/^ +//; s/ +/ /g'), build $([ "$rc" = 0 ] && echo ok || echo failed), Node $(node --version)"
+    if [ "$rc" = 0 ]; then
+        (cd cloudscape-ui && npm run build)
+        rc=$?
+        build=$([ "$rc" = 0 ] && echo ok || echo failed)
+    fi
+    DETAIL="$(sed -E 's/\x1b\[[0-9;]*m//g' "$LOG" | grep -E '^ *Tests ' | tail -1 | sed -E 's/^ +//; s/ +/ /g'), build $build, Node $(node --version)"
     return "$rc"
 }
 
