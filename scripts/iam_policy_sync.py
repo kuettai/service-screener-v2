@@ -69,11 +69,9 @@ NO_AUTH = {'sts:GetCallerIdentity'}
 # Reads the scanner makes that are not granted, on purpose: they can return
 # data or secrets, not just settings. Without them the check that uses one
 # answers 'Unable to evaluate' or is skipped; the scan itself goes on.
+# docs/iam/ServiceScreenerOptionalDataRead.json lists them for users who opt in.
+OPTIONAL_DATA_FILE = os.path.join(DATA, 'ServiceScreenerOptionalDataRead.json')
 HELD_BACK = {
-    'ssm:GetParameter': 'parameter values; used for AWS public /aws/service/* parameters '
-                        '(ECS agent, EKS AMI) and ECS secret references',
-    'ssm:GetParametersByPath': 'parameter values; used for the AWS public '
-                               '/aws/service/global-infrastructure parameters (Compute Optimizer)',
     'logs:StartQuery': 'log contents; Lambda memory check reads REPORT lines',
     'logs:GetQueryResults': 'log contents; Lambda memory check reads REPORT lines',
     'glue:GetConnections': 'can return connection passwords; the scanner sends HidePassword=True, '
@@ -143,6 +141,14 @@ DATA_READS = [
     'lambda:GetFunction', 'codecommit:GetFile', 'codecommit:GetBlob',
     'ecr:GetDownloadUrlForLayer', 'ecr:BatchGetImage', 'glue:GetConnections',
 ]
+
+# Data reads the inline policy may grant, but only on this resource: AWS
+# public parameters (ECS agent version, EKS AMI release, Compute Optimizer
+# regions). Customer parameters stay denied.
+SCOPED_READS = {
+    'ssm:GetParameter': 'arn:aws:ssm:*::parameter/aws/service/*',
+    'ssm:GetParametersByPath': 'arn:aws:ssm:*::parameter/aws/service/*',
+}
 
 
 # ---------------------------------------------------------------- code scan
@@ -271,6 +277,21 @@ def extraActions(path=EXTRA_FILE):
     return acts
 
 
+def dataReadProblems(path=EXTRA_FILE):
+    """A data read in the inline policy is allowed only as a SCOPED_READS statement."""
+    out = []
+    for st in load(path)['Statement']:
+        acts = st['Action'] if isinstance(st['Action'], list) else [st['Action']]
+        for act in acts:
+            if not matches(act, DATA_READS):
+                continue
+            if act in SCOPED_READS and st.get('Resource') == SCOPED_READS[act]:
+                continue
+            out.append('{} reads customer data; it must not be in the inline policy'
+                       '{}'.format(act, ' except on ' + SCOPED_READS[act] if act in SCOPED_READS else ''))
+    return out
+
+
 def matches(action, patterns):
     a = action.lower()
     return any(fnmatch.fnmatchcase(a, p.lower()) for p in patterns)
@@ -322,9 +343,10 @@ def check(found, csvPath=None):
     for fname, acts in sorted(optional.items()):
         for act in sorted(acts - optNeeded):
             problems.append('{} is in {} but no call of that feature needs it'.format(act, fname))
+    problems += dataReadProblems()
+    if set(extraActions(OPTIONAL_DATA_FILE)) != set(HELD_BACK):
+        problems.append('{} must list exactly the HELD_BACK actions'.format(os.path.relpath(OPTIONAL_DATA_FILE, ROOT)))
     for act in sorted(extra):
-        if matches(act, DATA_READS):
-            problems.append('{} reads customer data; it must not be in the inline policy'.format(act))
         if '*' in act:
             problems.append('{}: list actions one by one in the inline policy'.format(act))
         elif any(matches(act, managed[n]['actions']) for n in MANAGED):

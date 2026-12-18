@@ -107,6 +107,15 @@
         "ssm:GetDocument"
       ],
       "Resource": "arn:aws:ssm:*:*:document/SSM-SessionManagerRunShell"
+    },
+    {
+      "Sid": "AwsPublicParameters",
+      "Effect": "Allow",
+      "Action": [
+        "ssm:GetParameter",
+        "ssm:GetParametersByPath"
+      ],
+      "Resource": "arn:aws:ssm:*::parameter/aws/service/*"
     }
   ]
 }

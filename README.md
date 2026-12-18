@@ -49,7 +49,7 @@ Running this tool is free as it is covered under the AWS Free Tier. If you have 
 ## Prerequisites
 1. Please review the [DISCLAIMER](./docs/DISCLAIMER.md) before proceeding. 
 2. You must have an existing AWS Account.
-3. You must have an IAM User (or role) with these permissions. They let Service Screener read your settings, not your data (no S3 objects, DynamoDB items, secret values or parameter values):
+3. You must have an IAM User (or role) with these permissions. They let Service Screener read your settings, not your data (no S3 objects, DynamoDB items, secret values or your parameter values):
    - The AWS managed policies [SecurityAudit](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/SecurityAudit.html) and [ViewOnlyAccess](https://docs.aws.amazon.com/aws-managed-policy/latest/reference/ViewOnlyAccess.html)
    - One small policy with the read-only calls those two miss: [docs/iam/ServiceScreenerExtraRead.json](docs/iam/ServiceScreenerExtraRead.json). Create it as a customer managed policy (IAM console > Policies > Create policy > JSON, paste the file) and attach it.
    - AWSCloudShellFullAccess
@@ -58,7 +58,9 @@ Running this tool is free as it is covered under the AWS Free Tier. If you have 
 
    A test keeps the policy in step with the code: `python3 scripts/iam_policy_sync.py` lists every AWS call the scanner makes and what allows it.
 
-   A few checks need a read that can return data, so this setup leaves it out. Those checks then say `Unable to evaluate` or are skipped, and the rest of the scan runs as normal: `ssm:GetParameter` and `ssm:GetParametersByPath` (ECS agent version, EKS AMI release, Compute Optimizer region check, ECS secret references), `logs:StartQuery` and `logs:GetQueryResults` (Lambda memory size) and `glue:GetConnections` (Glue connections, as it can return passwords).
+   The extra policy allows `ssm:GetParameter` and `ssm:GetParametersByPath` only on AWS public parameters (`arn:aws:ssm:*::parameter/aws/service/*`), for the ECS agent version, EKS AMI release and Compute Optimizer region checks. It cannot read your own parameters; the ECS secret reference check uses parameter metadata (`ssm:DescribeParameters`) instead.
+
+   A few checks need a read that can return data, so this setup leaves it out. Those checks then say `Unable to evaluate` or are skipped, and the rest of the scan runs as normal: `logs:StartQuery` and `logs:GetQueryResults` (Lambda memory size; they read the Lambda `REPORT` log lines) and `glue:GetConnections` (Glue connection checks; it can return connection passwords). To run those checks, also attach the optional [docs/iam/ServiceScreenerOptionalDataRead.json](docs/iam/ServiceScreenerOptionalDataRead.json). No template attaches it by default.
 
    The old setup, the AWS managed `ReadOnlyAccess` policy, still works and also covers those checks, but it can read data in many services.
 

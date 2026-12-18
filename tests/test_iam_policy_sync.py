@@ -61,18 +61,55 @@ def test_uncovered_action_fails(monkeypatch):
 
 
 def test_inline_policy_has_no_data_reads():
+    assert ips.dataReadProblems() == []
     for act in ips.extraActions():
-        assert not ips.matches(act, ips.DATA_READS), act
+        assert not ips.matches(act, ips.DATA_READS) or act in ips.SCOPED_READS, act
         assert act not in ips.HELD_BACK, act
         assert '*' not in act, act
 
 
+def test_public_parameters_only():
+    # ssm:GetParameter(s) is granted for AWS public parameters, never customer ones
+    sts = [st for st in ips.load(ips.EXTRA_FILE)['Statement']
+           if set(st['Action']) & {'ssm:GetParameter', 'ssm:GetParametersByPath'}]
+    assert len(sts) == 1
+    assert sts[0]['Resource'] == 'arn:aws:ssm:*::parameter/aws/service/*'
+
+
+def _withExtraStatement(monkeypatch, st):
+    real = ips.load
+
+    def load(path):
+        doc = real(path)
+        if path == ips.EXTRA_FILE:
+            doc['Statement'].append(st)
+        return doc
+    monkeypatch.setattr(ips, 'load', load)
+
+
 def test_data_read_in_inline_policy_fails(monkeypatch):
-    real = ips.extraActions
-    monkeypatch.setattr(ips, 'extraActions', lambda path=ips.EXTRA_FILE: real(path) + (
-        ['secretsmanager:GetSecretValue'] if path == ips.EXTRA_FILE else []))
+    _withExtraStatement(monkeypatch, {'Effect': 'Allow', 'Action': ['secretsmanager:GetSecretValue'], 'Resource': '*'})
     problems, _ = ips.check([])
     assert any('secretsmanager:GetSecretValue reads customer data' in p for p in problems), problems
+
+
+def test_customer_parameter_read_fails(monkeypatch):
+    _withExtraStatement(monkeypatch, {'Effect': 'Allow', 'Action': 'ssm:GetParameter', 'Resource': '*'})
+    problems, _ = ips.check([])
+    assert any(p.startswith('ssm:GetParameter reads customer data') for p in problems), problems
+
+
+def test_optional_data_read_file_is_not_attached():
+    # Opt-in only: it lists exactly the held-back reads, and no template attaches it
+    assert set(ips.extraActions(ips.OPTIONAL_DATA_FILE)) == set(ips.HELD_BACK)
+    with open(CF) as f:
+        cf = f.read()
+    for act in ips.HELD_BACK:
+        assert act not in cf, act
+    stack = os.path.join(ROOT, 'usecases', 'scheduler', 'src', 'infra', 'service_screener_automation',
+                         'service_screener_automation_stack.py')
+    with open(stack) as f:
+        assert 'OptionalDataRead' not in f.read()
 
 
 def test_managed_snapshot_is_dated():
