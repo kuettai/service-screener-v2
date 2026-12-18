@@ -257,6 +257,47 @@ def test_classify_statements():
                                   'q: can read data: s3:Get*, ssm:GetParameter']
 
 
+def test_classify_wildcards_data_reads_and_deny():
+    chk = S.ScanRoleCheck(None, {'Arn': ''})
+    # '*' and 'svc:*' are writes, even though they also match data reads.
+    assert chk._classify('*', ['*']) == 'write'
+    assert chk._classify('s3:*', ['*']) == 'write'
+    assert chk._classify('kms:GenerateDataKey*', ['*']) == 'data'
+    for a in ('s3:GetObject', 'secretsmanager:GetSecretValue', 'ssm:GetParameter', 'dynamodb:Query'):
+        assert chk._classify(a, ['*']) == 'data', a
+    # Every action of the extra policy, whatever its verb, is fine on its own resources.
+    for st in EXTRA_DOC['Statement']:
+        for a in S._asList(st['Action']):
+            assert chk._classify(a, S._asList(st['Resource'])) == '', a
+    chk.result['over'] = []
+    chk._judgeDoc('d', _doc({'Effect': 'Deny', 'NotAction': 'ec2:Describe*', 'Resource': '*'},
+                            {'Effect': 'Deny', 'Action': ['s3:*', 'iam:*'], 'Resource': '*'}))
+    assert chk.result['over'] == []
+    chk._judgeDoc('w', _doc({'Effect': 'Allow', 'Action': '*', 'Resource': '*'}))
+    assert chk.result['over'] == ['w: allows writes: *']
+
+
+def test_readonlyaccess_timeout_in_simulation_is_not_missing():
+    # ~660 actions to simulate; the budget runs out mid-way: no 'missing', no error.
+    s = _Sess()
+    _role(s, 'Scan', [AWS + 'ReadOnlyAccess'])
+    s.stub.add_response('get_role', {'Role': {
+        'Path': '/', 'RoleName': 'Scan', 'RoleId': 'AROAEXAMPLEEXAMPLE1', 'CreateDate': '2026-01-01T00:00:00Z',
+        'Arn': 'arn:aws:iam::{}:role/Scan'.format(ACCT)}}, {'RoleName': 'Scan'})
+    s.stub.add_response('simulate_principal_policy', {'EvaluationResults': [
+        {'EvalActionName': 'ce:GetCostAndUsage', 'EvalDecision': 'implicitDeny'}], 'IsTruncated': False},
+        {'PolicySourceArn': ANY, 'ActionNames': ANY})
+    calls = {'n': 0}
+
+    def clock():
+        calls['n'] += 1
+        return 0 if calls['n'] < 6 else 100
+    r = _run(s, 'arn:aws:sts::{}:assumed-role/Scan/me'.format(ACCT), clock=clock)
+    assert len(_todo(set())) > 600
+    assert r['over'] == ['ReadOnlyAccess (AWS managed): ' + S.FLAGGED_MANAGED['ReadOnlyAccess']]
+    assert r['missing'] == {} and not r['missingChecked'] and r['error'] is None
+
+
 def test_iam_account_results_from_config():
     # The two checks on a bare object: a real IamAccount needs every client,
     # and Evaluator.__del__ would write to __fork/.

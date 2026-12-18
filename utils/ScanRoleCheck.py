@@ -239,6 +239,8 @@ class ScanRoleCheck:
             return ''
         if action in SCOPED_WRITES and resources and '*' not in resources:
             return ''
+        if action == '*' or action.endswith(':*'):
+            return 'write'   # every action of a service also matches its data reads
         if _isDataRead(action):
             scoped = ips.SCOPED_READS.get(action)
             return '' if scoped and resources and all(x == scoped for x in resources) else 'data'
