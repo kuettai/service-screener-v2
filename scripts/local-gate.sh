@@ -249,7 +249,11 @@ step_e2e() {
         return 1
     fi
     E2E_PORT=$(free_port)
-    local before after simlog_clean=0
+    local before after simlog_clean=0 emu_dir_new=0
+    # The emulator keeps per-port state in this dir; a new port each run would leave
+    # one empty dir behind per run.
+    local emu_dir="$HOME/.aws/emulator/$E2E_PORT"
+    [ -e "$emu_dir" ] || emu_dir_new=1
     before=$(untracked_run_files)
     git diff --quiet -- "$SIMLOG" && simlog_clean=1
     echo "== e2e on 127.0.0.1:$E2E_PORT with $bin"
@@ -271,6 +275,8 @@ step_e2e() {
         [ -n "$f" ] && rm -f -- "$f" && n=$((n + 1))
     done < <(comm -13 <(printf '%s\n' "$before") <(printf '%s\n' "$after"))
     rmdir usecases/wa-summarizer/wafr_report 2>/dev/null
+    # rmdir: only an empty dir goes; anything the emulator left in it stays.
+    [ "$emu_dir_new" = 1 ] && rmdir "$emu_dir" 2>/dev/null
     [ "$simlog_clean" = 1 ] && git checkout -q -- "$SIMLOG"
     echo "Removed $n file(s) the run created; restored $SIMLOG: $simlog_clean"
     DETAIL="$DETAIL, removed $n seed/report file(s) it made"
