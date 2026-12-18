@@ -14,7 +14,7 @@ Cache strategy:
 import os
 import json
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 # Repo root of service-screener-v2 (this file is usecases/mcp/mcp_server/cache.py)
@@ -71,7 +71,7 @@ class CacheManager:
         cache_path.mkdir(parents=True, exist_ok=True)
 
         output = {
-            "scanned_at": datetime.utcnow().isoformat() + "Z",
+            "scanned_at": datetime.now(timezone.utc).replace(tzinfo=None).isoformat() + "Z",
             "account_id": account_id,
             "results": results
         }

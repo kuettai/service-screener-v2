@@ -394,7 +394,9 @@ class RdsCommon(Evaluator):
         if dbInstFamily == 't':
             self.results['BurstableInstance'] = [-1, self.db['DBInstanceClass']]   
         
-        if compressedLists[dbInstFamily] > int(dbInstGeneration):
+        # A family can be missing from the orderable list (e.g. db.x1 on an
+        # engine version that no longer offers it): nothing to compare, no flag.
+        if compressedLists.get(dbInstFamily, 0) > int(dbInstGeneration):
             self.results['LatestInstanceGeneration'] = [-1, self.db['DBInstanceClass']]
     
     def _collectOrderableInstanceClasses(self):
