@@ -73,7 +73,8 @@ Code, Codex, Copilot, Amazon Q) and for people.
   `category-section` when the section is only `BPnn` or a number (WAFS, AAIL, RMiT);
   else the section's own id (`DS.1`, `CC1.1`, `FND01-BP01`).
 - `title`: the text after the id in the section key (`CC1.1 - <title>`,
-  `FND01-BP01 <title>`), so only SOC2 and WAFS2027 have one. WAFS takes it from the
+  `FND01-BP01 <title>`), so SOC2 and WAFS2027 have one; else the map's optional
+  top-level `titles` object (section key -> title; IRDAI). WAFS takes it from the
   WA Tool lens when the scan can read it. Empty string when unknown.
 - `status`: `1` compliant, `-1` need attention, `0` not available (same as `details[2]`).
 - `checks[].status`: `fail` or `pass` (base frameworks: a check not in the failure
@@ -81,6 +82,7 @@ Code, Codex, Copilot, Amazon Q) and for people.
   `notEvaluated`, `unreadable`, `suppressed`, `notRun`, `evidence`). `$length` entries
   have `check: "$length"`. Affected resources stay in `<service>.summary.<check>`.
 - `references`: links of the failed checks, deduped by URL, first title kept.
+  Only `http(s)` URLs are kept; titles are plain text (entities decoded, tags removed).
 
 ## Add or change a check
 

@@ -10,7 +10,7 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
-- `api-full.json`: each `framework_<NAME>` has a new `controls` list with the control id, title (SOC2, WAFS2027; WAFS with WA Tool access), status, mapped `{service, check, status}` and references as `{title, url}`. The old `details` rows are unchanged. Shape in `docs/dev-agents.md`.
+- `api-full.json`: each `framework_<NAME>` has a new `controls` list with the control id, title (SOC2, WAFS2027, IRDAI; WAFS with WA Tool access), status, mapped `{service, check, status}` and references as `{title, url}`. The old `details` rows are unchanged. Shape in `docs/dev-agents.md`.
 
 ### Changed
 
