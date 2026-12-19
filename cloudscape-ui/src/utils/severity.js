@@ -1,27 +1,27 @@
-// One severity map for every service page, so a severity reads the same word
-// and colour on the Dashboard, a service page and Findings by Check.
+// One severity map for every page, so a severity reads the same word and
+// colour on the Dashboard, Risk Summary, a service page and the findings pages.
+// Every page shows severity as a Badge in the `badge` colour; there is no
+// second palette (StatusIndicator has no yellow, so it cannot match Low).
 //
 //   label      the word shown next to every finding
 //   badge      Cloudscape Badge colour token
-//   status     Cloudscape StatusIndicator type
-//   text       Cloudscape Box colour token for a count
-//   chart      chart series colour
+//   chart      the same colour as hex, for charts, bars and card edges
 //   rank       higher is worse; sorts High first
 //
-// shortcut: `chart` is a hex value until the hard-coded colours move to
-// Cloudscape design tokens (PR-C, P11).
+// shortcut: `chart` copies the Badge severity colours as hex values until the
+// hard-coded colours move to Cloudscape design tokens (PR-C, P11).
 
 export const SEVERITY = {
-  H: { code: 'H', label: 'High', badge: 'severity-high', status: 'error', text: 'text-status-error', chart: '#d13212', rank: 4 },
-  M: { code: 'M', label: 'Medium', badge: 'severity-medium', status: 'warning', text: 'text-status-warning', chart: '#ff9900', rank: 3 },
-  L: { code: 'L', label: 'Low', badge: 'severity-low', status: 'info', text: 'text-status-info', chart: '#0073bb', rank: 2 },
-  I: { code: 'I', label: 'Informational', badge: 'severity-neutral', status: 'pending', text: 'text-status-inactive', chart: '#545b64', rank: 1 }
+  H: { code: 'H', label: 'High', badge: 'severity-high', chart: '#ce3311', rank: 4 },
+  M: { code: 'M', label: 'Medium', badge: 'severity-medium', chart: '#f89256', rank: 3 },
+  L: { code: 'L', label: 'Low', badge: 'severity-low', chart: '#f2cd54', rank: 2 },
+  I: { code: 'I', label: 'Informational', badge: 'severity-neutral', chart: '#656871', rank: 1 }
 };
 
 // High first.
 export const SEVERITY_CODES = ['H', 'M', 'L', 'I'];
 
-const UNKNOWN = { code: '', label: 'Unknown', badge: 'grey', status: 'stopped', text: 'text-status-inactive', chart: '#879596', rank: 0 };
+const UNKNOWN = { code: '', label: 'Unknown', badge: 'grey', chart: '#879596', rank: 0 };
 
 const BY_WORD = {
   high: 'H',

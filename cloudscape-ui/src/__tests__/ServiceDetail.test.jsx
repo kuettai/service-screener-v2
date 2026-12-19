@@ -67,13 +67,13 @@ describe('ServiceDetail', () => {
     expect(container.textContent).not.toMatch(EMOJI);
   });
 
-  it('counts findings from the summary keys, not a missing stats field', async () => {
+  it('counts failed checks from the summary keys, not a missing stats field', async () => {
     draw(REPORT, 'ec2');
     await screen.findByText('openSecurityGroup');
 
     // The stat's note sits under its value; the fixture has 3 ec2 checks.
     const stat = screen.getByText('from 120 rules run').parentElement;
-    expect(stat.textContent).toBe('Findings3from 120 rules run');
+    expect(stat.textContent).toBe('Failed checks3from 120 rules run');
     expect(screen.queryByText('Unique Rules')).toBeNull();
   });
 
@@ -81,7 +81,7 @@ describe('ServiceDetail', () => {
     draw(REPORT, 'ec2');
     await screen.findByText('openSecurityGroup');
 
-    ['Resources', 'Findings', 'High', 'Quick wins', 'CLI fix'].forEach(label =>
+    ['Resources', 'Failed checks', 'High', 'Quick wins', 'CLI fix'].forEach(label =>
       expect(screen.getAllByText(label).length).toBeGreaterThan(0));
     ['Rules Executed', 'Suppressed', 'Time Spent'].forEach(label =>
       expect(screen.queryByText(label)).toBeNull());
@@ -101,10 +101,10 @@ describe('ServiceDetail', () => {
     expect(screen.getByText(/--regions/)).toBeTruthy();
   });
 
-  it('says all checks passed when a service has resources and no findings', async () => {
+  it('says all checks passed when a service has resources and no failed checks', async () => {
     draw({ ...REPORT, efs: { stats: { resources: 3, rules: 9 }, summary: {} } }, 'efs');
 
-    expect(await screen.findByText('No findings')).toBeTruthy();
+    expect(await screen.findByText('No failed checks')).toBeTruthy();
     expect(screen.getByText(/All 9 checks passed on 3 EFS resources/)).toBeTruthy();
   });
 
@@ -114,7 +114,7 @@ describe('ServiceDetail', () => {
 
     const input = container.querySelector('input[type="search"]');
     fireEvent.change(input, { target: { value: 'nothing-matches-this' } });
-    expect(await screen.findByText('No matching findings')).toBeTruthy();
+    expect(await screen.findByText('No matching failed checks')).toBeTruthy();
 
     fireEvent.click(screen.getByText('Clear filters'));
     expect(await screen.findByText('openSecurityGroup')).toBeTruthy();

@@ -10,7 +10,6 @@ import Header from '@cloudscape-design/components/header';
 import Link from '@cloudscape-design/components/link';
 import Pagination from '@cloudscape-design/components/pagination';
 import SpaceBetween from '@cloudscape-design/components/space-between';
-import StatusIndicator from '@cloudscape-design/components/status-indicator';
 import Table from '@cloudscape-design/components/table';
 import TextFilter from '@cloudscape-design/components/text-filter';
 
@@ -28,6 +27,7 @@ import {
 import { SEVERITY } from '../utils/severity';
 import EmptyState from './EmptyState';
 import CategoryCard from './CategoryCard';
+import SeverityBadge from './SeverityBadge';
 import ContentEnrichment from './ContentEnrichment';
 
 const PILLAR_ORDER = ['S', 'R', 'C', 'P', 'O'];
@@ -42,9 +42,9 @@ const CATEGORY_NAMES = {
   O: 'Operation'
 };
 
-// A severity count cell: the count with the shared severity icon, or a dash.
+// A severity count cell: the count on the shared severity badge, or a dash.
 const severityCell = (code, count) => (count > 0
-  ? <StatusIndicator type={SEVERITY[code].status}>{count}</StatusIndicator>
+  ? <SeverityBadge severity={code}>{count}</SeverityBadge>
   : <Box color="text-status-inactive">—</Box>);
 
 const StatBlock = ({ label, value, color, description }) => (
@@ -155,10 +155,10 @@ const Dashboard = ({ data }) => {
     },
     {
       id: 'total',
-      header: 'Findings',
+      header: 'Affected resources',
       cell: item => <Box fontWeight="bold">{item.totalFindings}</Box>,
       sortingField: 'totalFindings',
-      width: 120
+      width: 180
     },
     {
       id: 'high',
@@ -235,13 +235,13 @@ const Dashboard = ({ data }) => {
         <SpaceBetween size="m">
           <ColumnLayout columns={4} variant="text-grid">
             <StatBlock
-              label="Total findings"
+              label="Affected resources"
               value={stats.totalFindings}
-              description={`across ${stats.totalServices} ${stats.totalServices === 1 ? 'service' : 'services'}`}
+              description={`once per failed check, across ${stats.totalServices} ${stats.totalServices === 1 ? 'service' : 'services'}`}
             />
-            <StatBlock label={SEVERITY.H.label} value={stats.highPriority} color={SEVERITY.H.text} />
-            <StatBlock label={SEVERITY.M.label} value={stats.mediumPriority} color={SEVERITY.M.text} />
-            <StatBlock label={SEVERITY.L.label} value={stats.lowPriority} color={SEVERITY.L.text} />
+            <StatBlock label={<SeverityBadge severity="H" />} value={stats.highPriority} />
+            <StatBlock label={<SeverityBadge severity="M" />} value={stats.mediumPriority} />
+            <StatBlock label={<SeverityBadge severity="L" />} value={stats.lowPriority} />
           </ColumnLayout>
 
           <Box>

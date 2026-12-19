@@ -34,4 +34,12 @@ describe('SideNavigation services', () => {
     expect(ec2.textContent).toBe('EC23');
     expect(efs.textContent).toBe('EFS');
   });
+
+  it('names the count as failed checks, the service page label', () => {
+    const { container } = draw(['ec2'], REPORT);
+    const count = container.querySelector('[aria-label$="failed checks"]');
+
+    expect(count.getAttribute('aria-label')).toBe('3 failed checks');
+    expect(count.getAttribute('title')).toBe('3 failed checks');
+  });
 });

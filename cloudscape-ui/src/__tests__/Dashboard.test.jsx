@@ -13,7 +13,8 @@ describe('Dashboard', () => {
     const text = container.textContent;
 
     expect(text).toContain('Assessment Summary');
-    expect(text).toContain('Total findings');
+    expect(text).toContain('Affected resources');
+    expect(text).not.toContain('Total findings');
     expect(text).toContain('38');
   });
 
@@ -101,12 +102,12 @@ describe('Dashboard', () => {
     expect(names()).toEqual([...alphabetical].reverse());
   });
 
-  it('sorts by finding count', () => {
+  it('sorts by affected resource count', () => {
     const { container } = draw(manyServices(5));
     const counts = () => [...container.querySelectorAll('tbody tr')]
       .map(tr => Number(tr.querySelectorAll('td')[1].textContent));
     const header = [...container.querySelectorAll('thead th')]
-      .find(th => th.textContent.includes('Findings'))
+      .find(th => th.textContent.includes('Affected resources'))
       .querySelector('[role="button"], button, [tabindex]');
 
     fireEvent.click(header);

@@ -23,6 +23,13 @@ describe('severity map', () => {
     expect(getSeverity('Low').badge).toBe('severity-low');
   });
 
+  it('has one palette: no second set of status or text colours', () => {
+    SEVERITY_CODES.forEach(code => {
+      expect(SEVERITY[code]).not.toHaveProperty('status');
+      expect(SEVERITY[code]).not.toHaveProperty('text');
+    });
+  });
+
   it('returns an Unknown entry rather than throwing', () => {
     expect(getSeverity(undefined).label).toBe('Unknown');
     expect(getSeverity('Critical').label).toBe('Unknown');

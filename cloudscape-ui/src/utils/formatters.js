@@ -1,8 +1,6 @@
 // Formatting utilities for Service Screener data
 
 import { 
-  CRITICALITY, 
-  CRITICALITY_COLORS, 
   CATEGORY_MAIN, 
   CATEGORY_COLORS,
   CATEGORY_STYLES,
@@ -10,24 +8,6 @@ import {
   COMPLIANCE_COLORS,
   IMPACT_TAGS
 } from './constants';
-
-/**
- * Format criticality level to human-readable text
- * @param {string} criticality - H, M, L, or I
- * @returns {string} Human-readable criticality
- */
-export const formatCriticality = (criticality) => {
-  return CRITICALITY[criticality] || criticality;
-};
-
-/**
- * Get color for criticality badge
- * @param {string} criticality - H, M, L, or I
- * @returns {string} Cloudscape badge color
- */
-export const getCriticalityColor = (criticality) => {
-  return CRITICALITY_COLORS[criticality] || 'grey';
-};
 
 /**
  * Format category code to human-readable text

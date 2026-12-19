@@ -18,7 +18,6 @@ import Button from '@cloudscape-design/components/button';
 import Checkbox from '@cloudscape-design/components/checkbox';
 import Alert from '@cloudscape-design/components/alert';
 import Icon from '@cloudscape-design/components/icon';
-import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
 import { 
   loadReportData,
@@ -36,6 +35,7 @@ import { renderHtml } from '../utils/htmlDecoder';
 import { SEVERITY, SEVERITY_CODES, getSeverity, compareSeverity } from '../utils/severity';
 import RemediationSection from './RemediationSection';
 import EmptyState from './EmptyState';
+import SeverityBadge from './SeverityBadge';
 
 // Impact indicators: `text` is shown on the pill, `label` is the tooltip,
 // `hint` is the legend line.
@@ -96,7 +96,7 @@ const NoFindingsState = ({ serviceName, metrics }) => {
   }
   return (
     <EmptyState
-      title="No findings"
+      title="No failed checks"
       description={`All ${metrics.rulesExecuted} checks passed on ${metrics.resources} ${name} ${metrics.resources === 1 ? 'resource' : 'resources'}. Nothing to fix here.`}
       icon="status-positive"
     />
@@ -366,7 +366,6 @@ const ServiceDetail = () => {
       severity: SEVERITY[code].label,
       count: Object.values(regionSeverityData).reduce((sum, region) => sum + region[code], 0),
       resources: severityResources[code],
-      color: SEVERITY[code].text,
       barColor: SEVERITY[code].chart
     })).map(item => ({
       ...item,
@@ -443,7 +442,7 @@ const ServiceDetail = () => {
       {/* Page Header */}
       <Header
         variant="h1"
-        description={`Detailed findings for ${formatServiceName(serviceName)}`}
+        description={`Failed checks for ${formatServiceName(serviceName)}`}
       >
         {formatServiceName(serviceName)}
       </Header>
@@ -474,17 +473,17 @@ const ServiceDetail = () => {
         <ColumnLayout columns={5} variant="text-grid" minColumnWidth={120}>
           <StatValue label="Resources" value={metrics.resources} />
           <StatValue
-            label="Findings"
+            label="Failed checks"
             value={metrics.uniqueRules}
             description={`from ${metrics.rulesExecuted} rules run`}
           />
-          <StatValue label={SEVERITY.H.label} value={metrics.high} color={SEVERITY.H.text} />
+          <StatValue label={<SeverityBadge severity="H" />} value={metrics.high} />
           <StatValue label="Quick wins" value={metrics.quickWins} color="text-status-success" />
           <StatValue
             label="CLI fix"
             value={metrics.remediable}
             color="text-status-success"
-            description={`of ${metrics.totalFindings} findings`}
+            description={`of ${metrics.totalFindings} failed checks`}
           />
         </ColumnLayout>
       </Container>
@@ -495,12 +494,12 @@ const ServiceDetail = () => {
           headerText="Charts"
           variant="container"
           defaultExpanded={false}
-          headerDescription="Visual breakdown of findings by severity and category"
+          headerDescription="Visual breakdown of failed checks by severity and category"
         >
           <SpaceBetween size="l">
             {/* Full-width stacked bar chart for regions */}
             <div>
-              <Box variant="h3" padding={{ bottom: 's' }}>Findings by Region and Severity</Box>
+              <Box variant="h3" padding={{ bottom: 's' }}>Failed checks by Region and Severity</Box>
               <BarChart
                 series={chartData.stackedSeries}
                 xDomain={chartData.regions}
@@ -522,15 +521,15 @@ const ServiceDetail = () => {
               ]}
             >
               <div>
-                <Box variant="h3" padding={{ bottom: 's' }}>Findings by Category</Box>
+                <Box variant="h3" padding={{ bottom: 's' }}>Failed checks by Category</Box>
                 <PieChart
                   data={chartData.categoryChart}
                   detailPopoverContent={(datum) => [
                     { key: 'Category', value: datum.title },
-                    { key: 'Findings', value: datum.value },
+                    { key: 'Failed checks', value: datum.value },
                     { key: 'Percentage', value: `${((datum.value / findings.length) * 100).toFixed(1)}%` }
                   ]}
-                  segmentDescription={(datum) => `${datum.title}: ${datum.value} findings (${((datum.value / findings.length) * 100).toFixed(1)}%)`}
+                  segmentDescription={(datum) => `${datum.title}: ${datum.value} failed checks (${((datum.value / findings.length) * 100).toFixed(1)}%)`}
                   height={300}
                   hideFilter
                   hideLegend
@@ -545,15 +544,15 @@ const ServiceDetail = () => {
                       id: 'severity',
                       header: 'Severity',
                       cell: item => (
-                        <StatusIndicator type={SEVERITY[item.code].status}>{item.severity}</StatusIndicator>
+                        <SeverityBadge severity={item.code} />
                       ),
                       width: 150
                     },
                     {
                       id: 'count',
-                      header: 'Findings',
+                      header: 'Failed checks',
                       cell: item => (
-                        <Box fontSize="heading-s" fontWeight="bold" color={item.color}>
+                        <Box fontSize="heading-s" fontWeight="bold">
                           {item.count}
                         </Box>
                       ),
@@ -561,7 +560,7 @@ const ServiceDetail = () => {
                     },
                     {
                       id: 'resources',
-                      header: 'Resources',
+                      header: 'Affected resources',
                       cell: item => (
                         <Box fontSize="body-m" color="text-body-secondary">
                           {item.resources}
@@ -613,7 +612,7 @@ const ServiceDetail = () => {
           <Header 
             variant="h2" 
             counter={`(${sortedFindings.length})`}
-            description="Filter and expand findings to view detailed information"
+            description="Filter and expand failed checks to view detailed information"
             actions={
               <SpaceBetween direction="horizontal" size="xs">
                 <Button 
@@ -633,7 +632,7 @@ const ServiceDetail = () => {
               </SpaceBetween>
             }
           >
-            Findings
+            Failed checks
           </Header>
         }
       >
@@ -648,8 +647,8 @@ const ServiceDetail = () => {
           >
             <TextFilter
               filteringText={searchText}
-              filteringPlaceholder="Search findings..."
-              filteringAriaLabel="Filter findings"
+              filteringPlaceholder="Search failed checks..."
+              filteringAriaLabel="Filter failed checks"
               onChange={({ detail }) => setSearchText(detail.filteringText)}
             />
             
@@ -698,8 +697,8 @@ const ServiceDetail = () => {
           {sortedFindings.length === 0 ? (
             filtersActive ? (
               <EmptyState
-                title="No matching findings"
-                description="No finding matches your search and filters."
+                title="No matching failed checks"
+                description="No failed check matches your search and filters."
                 icon="search"
                 action={<Button onClick={clearFilters}>Clear filters</Button>}
               />
