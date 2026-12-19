@@ -8,7 +8,9 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- Scheduler: `cdk synth` now installs openpyxl into the result-processor Lambda, so it no longer fails with `No module named 'openpyxl'` when the manual `pip install -t .` step was skipped. No Docker needed.
 
 ## 2.6.0 - 2026-12-19
 

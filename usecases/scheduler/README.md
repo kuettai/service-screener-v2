@@ -236,9 +236,7 @@ export AWS_REGION=<YOUR_REGION>
 export AWS_DEFAULT_REGION=<YOUR_REGION>
 cd usecases/scheduler/src/infra
 pip install -r requirements.txt
-cd ../lambda/ssv2_resultProcesser
-pip install -r requirements.txt -t . 
-cd ../../infra
+## cdk synth also pip-installs the result Lambda's requirements (openpyxl) into its package
 cdk synth
 
 ## If there is a CDK CLI incompatibility error, update your CDK
