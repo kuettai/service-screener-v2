@@ -8,7 +8,10 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
-Nothing yet.
+### Fixed
+
+- Charts no longer leak from one service to another in the report. `Service.chartsConfig` was a class attribute, so every service scanned in the same worker shared it, and EC2's `EC2 Instance Utilization` chart showed on services scanned after EC2. It is now set per service object.
+- `scripts/report-snapshot.py` replaces the event count of the CloudTrail threat checks with `{SAMPLED}`. They sample until a time budget runs out, so the count changed between two runs of the same scan.
 
 ## 2.6.0 - 2026-12-19
 
