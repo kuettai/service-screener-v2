@@ -8,6 +8,7 @@ import constants as _C
 
 # The <a> that utils.Tools.htmlLink writes: href is the last attribute, single-quoted.
 _LINK_RE = re.compile(r"<a\b[^>]*\bhref='([^']*)'[^>]*>(.*?)</a>", re.S)
+_WEB_URL_RE = re.compile(r'^https?://[^\s<>"\']+$', re.I)
 # A section key that is only unique inside its category.
 _LOCAL_ID_RE = re.compile(r'^(BP)?\d+$')
 
@@ -115,10 +116,13 @@ class Framework():
             serv, check = _m.split(".")
             checks.append({"service": serv, "check": check, "status": self.checkStatus(v)})
             for url, text in _LINK_RE.findall(v.get('l') or ''):
-                if url in seen:
+                url = unescape(url).strip()
+                # Only web links: the UI renders these as <a href>, so no javascript: or relative paths.
+                if url in seen or not _WEB_URL_RE.match(url):
                     continue
                 seen.add(url)
-                refs.append({"title": unescape(re.sub(r'<[^>]+>', '', text)).strip() or url, "url": url})
+                # Decode first, then strip tags, so no markup survives in the title.
+                refs.append({"title": re.sub(r'<[^>]*>', '', unescape(text)).strip() or url, "url": url})
 
         return {
             "id": cid,
@@ -145,9 +149,10 @@ class Framework():
             return category + '-' + sid, title
         return sid, title
 
-    # Overridden by frameworks that know titles outside the map (WAFS with the WA Tool).
+    # Title from the map key, else from the map's optional top-level 'titles'
+    # (section key -> title, IRDAI). WAFS overrides it with the WA Tool lens.
     def controlTitle(self, category, section, mapTitle):
-        return mapTitle
+        return mapTitle or self.map.get('titles', {}).get(section, '')
 
     # 'fail' | 'pass' for the base logic: a check not in the failure summary counts as passed.
     def checkStatus(self, packed):

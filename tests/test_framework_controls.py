@@ -16,8 +16,8 @@ from frameworks.Framework import Framework  # noqa: E402
 
 FRAMEWORKS = sorted(os.path.basename(os.path.dirname(p))
                     for p in glob.glob(os.path.join(ROOT, 'frameworks', '*', 'map.json')))
-# Frameworks whose map keys carry the control title.
-TITLED = {'SOC2', 'WAFS2027'}
+# Frameworks with a title for every control: in the map keys, or in the map's 'titles' (IRDAI).
+TITLED = {'IRDAI', 'SOC2', 'WAFS2027'}
 
 URL1 = 'https://docs.aws.amazon.com/a.html'
 URL2 = 'https://docs.aws.amazon.com/b.html'
@@ -86,6 +86,26 @@ def test_failed_check_and_references(name):
 ])
 def test_split_control_id(cat, sect, expected):
     assert Framework.splitControlId(cat, sect) == expected
+
+
+def test_references_keep_only_web_links_and_plain_titles():
+    Config.init()
+    fw = Framework({'ec2': {'summary': {'c1': {
+        'shortDesc': 'd', '__affectedResources': {'us-east-1': ['r1']},
+        '__links': [htmlLink('javascript:alert(1)', 'x'), htmlLink('/local/page.html', 'y'),
+                    htmlLink('https://e.com/?a=1&amp;b=2', '&lt;img src=x onerror=alert(1)&gt;<b>Doc</b>')]}}}})
+    fw.map = {'metadata': {}, 'mapping': {'Main.': {'1': ['ec2.c1']}}}
+    fw.generateMappingInformation()
+    assert fw.controls[0]['references'] == [{'title': 'Doc', 'url': 'https://e.com/?a=1&b=2'}]
+
+
+def test_irdai_titles_match_its_mapping():
+    fw = _base('IRDAI')
+    keys = [s for ss in fw.map['mapping'].values() for s in ss]
+    assert list(fw.map['titles']) == keys
+    fw.generateMappingInformation()
+    assert fw.controls[0]['id'] == 'DS.1'
+    assert fw.controls[0]['title'] == 'Encryption key management and rotation'
 
 
 def test_length_check_status():
