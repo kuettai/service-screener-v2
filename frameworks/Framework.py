@@ -114,7 +114,7 @@ class Framework():
             if not _m or not v:
                 continue
             serv, check = _m.split(".")
-            checks.append({"service": serv, "check": check, "status": self.checkStatus(v)})
+            checks.append({"service": serv, "check": check, "status": self.checkStatus(v, serv, check)})
             for url, text in _LINK_RE.findall(v.get('l') or ''):
                 url = unescape(url).strip()
                 # Only web links: the UI renders these as <a href>, so no javascript: or relative paths.
@@ -154,9 +154,15 @@ class Framework():
     def controlTitle(self, category, section, mapTitle):
         return mapTitle or self.map.get('titles', {}).get(section, '')
 
-    # 'fail' | 'pass' for the base logic: a check not in the failure summary counts as passed.
-    def checkStatus(self, packed):
-        return 'fail' if 'r' in packed else 'pass'
+    # 'fail' | 'pass' | 'notRun' for the base logic: a check of a scanned service that is
+    # not in the failure summary counts as passed; a service not in the scan is notRun.
+    # (`details` still shows both as passed.)
+    def checkStatus(self, packed, serv, check):
+        if 'r' in packed:
+            return 'fail'
+        if check != '$length' and serv not in self.data:
+            return 'notRun'
+        return 'pass'
     
     def generateGraphInformation(self):
         outp = {}

@@ -49,8 +49,8 @@ def test_controls_follow_details(name):
     for row, ctl, (cat, sect, maps) in zip(details, fw.controls, flat):
         assert (ctl['category'], ctl['section'], ctl['status']) == (row[0], row[1], row[2])
         assert [f"{c['service']}.{c['check']}" for c in ctl['checks']] == [m for m in maps if m]
-        # no data: base logic passes every check except '$length' (needs 1 resource)
-        assert all(c['status'] == 'pass' for c in ctl['checks'] if c['check'] != '$length')
+        # no data: no service was scanned, so every check except '$length' is notRun
+        assert all(c['status'] == 'notRun' for c in ctl['checks'] if c['check'] != '$length')
         assert ctl['references'] == []
         assert ctl['id']
     ids = [c['id'] for c in fw.controls]
@@ -97,6 +97,15 @@ def test_references_keep_only_web_links_and_plain_titles():
     fw.map = {'metadata': {}, 'mapping': {'Main.': {'1': ['ec2.c1']}}}
     fw.generateMappingInformation()
     assert fw.controls[0]['references'] == [{'title': 'Doc', 'url': 'https://e.com/?a=1&b=2'}]
+
+
+def test_check_of_unscanned_service_is_not_run():
+    Config.init()
+    fw = Framework({'ec2': {'summary': {}}})
+    fw.map = {'metadata': {}, 'mapping': {'Main.': {'1': ['ec2.c1', 'rds.c2']}}}
+    details = fw.generateMappingInformation()
+    assert [c['status'] for c in fw.controls[0]['checks']] == ['pass', 'notRun']
+    assert details[0][2] == fw.controls[0]['status'] == 1  # `details` logic unchanged
 
 
 def test_irdai_titles_match_its_mapping():

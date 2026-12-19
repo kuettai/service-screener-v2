@@ -77,8 +77,9 @@ Code, Codex, Copilot, Amazon Q) and for people.
   top-level `titles` object (section key -> title; IRDAI). WAFS takes it from the
   WA Tool lens when the scan can read it. Empty string when unknown.
 - `status`: `1` compliant, `-1` need attention, `0` not available (same as `details[2]`).
-- `checks[].status`: `fail` or `pass` (base frameworks: a check not in the failure
-  summary counts as passed); WAFS2027 uses its outcomes (`fail`, `pass`,
+- `checks[].status`: `fail`, `pass` or `notRun` (base frameworks: a check of a scanned
+  service that is not in the failure summary counts as passed; a check of a service
+  the scan did not cover is `notRun`, while `details` shows it as passed); WAFS2027 uses its outcomes (`fail`, `pass`,
   `notEvaluated`, `unreadable`, `suppressed`, `notRun`, `evidence`). `$length` entries
   have `check: "$length"`. Affected resources stay in `<service>.summary.<check>`.
 - `references`: links of the failed checks, deduped by URL, first title kept.
