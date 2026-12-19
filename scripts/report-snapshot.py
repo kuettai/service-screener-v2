@@ -108,12 +108,17 @@ def _sort_segment(m):
     seg = m.group(0)
     if '{' not in seg or ', ' not in seg:
         return seg
-    items = seg.split(', ')
+    # Text before the list ("3 of 9 buckets: a, b") is not a list item: keep it
+    # in place, so its counts still show in a diff and do not sort with the names.
+    head, sep, first = seg.partition(': ')
+    if not sep or '{' in head:
+        head, sep, first = '', '', seg
+    items = first.split(', ')
     # A list the check cut short ("a, b, c ...") was cut after sorting the real
     # names, so which names made it in changes from run to run: keep the size only.
     if seg.endswith(' ...'):
-        return f'{{{len(items)} ITEMS}} ...'
-    return ', '.join(sorted(items))
+        return f'{head}{sep}{{{len(items)} ITEMS}} ...'
+    return head + sep + ', '.join(sorted(items))
 
 
 def _scrub_text(s, accounts):

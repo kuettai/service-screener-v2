@@ -136,7 +136,7 @@ if [ -n "${E2E_SNAPSHOT:-}" ]; then
     SCAN_ARGS+=(--disable-content-enrichment 1)
     export PYTHONHASHSEED=0
     # main.py does not clear an old __fork/error.txt and moves it into the report.
-    # pytest leaves one there (Evaluator.__del__ of stubbed drivers).
+    # Older test runs left one there (tests/conftest.py now keeps pytest out).
     rm -f __fork/error.txt
 fi
 echo "== Scanning $SERVICES"

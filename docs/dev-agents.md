@@ -275,14 +275,16 @@ python3 scripts/report-snapshot.py --compare ../snap-main.json ../snap-branch.js
 - `--compare` prints a unified diff and exits 1 when the snapshots differ, 0 when equal.
 - With a snapshot, the scan runs with `--disable-content-enrichment 1` (no web content)
   and `PYTHONHASHSEED=0` (some checks print a set, whose order is otherwise random), and
-  an old `__fork/error.txt` is removed first (pytest leaves one, and `main.py` would put it
-  in the report).
+  an old `__fork/error.txt` is removed first (`main.py` would put it in the report; older
+  test runs left one, and `tests/conftest.py` now points pytest at a temp `__fork`).
+  `PYTHONHASHSEED=0` only fixes set order; checks should sort in code instead (later PRs).
   Without `--snapshot` (or `E2E_SNAPSHOT` for `scripts/e2e-emulator.sh`) nothing changes,
   so CI time is the same.
 - Use the same `E2E_SERVICES` for both runs. Run them one after the other, not in parallel.
 - Lists of names and of records are sorted, so a pure order change does not show. A check
   that cuts a list short (`a, b, c ...`) keeps only the size, because which names make the
-  cut depends on random seed names.
+  cut depends on random seed names. Text before the list (`3 of 9: `) stays, so a change
+  in the real count still shows.
 - A diff you did not mean is a behaviour change: fix it, or explain it in the PR body.
 - Without the emulator: `python3 scripts/report-snapshot.py output.zip --out snap.json`
   on any scan's `output.zip`.

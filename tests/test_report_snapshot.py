@@ -77,8 +77,12 @@ def test_lists_inside_strings():
     assert rs.normalise(one) == rs.normalise(two) == 'Fail</b>Bucket::a-{EPOCH}, Bucket::x-{EPOCH}</li>'
     # No placeholder: the text is left as it is.
     assert rs.normalise('missing: MFA, IP restriction') == 'missing: MFA, IP restriction'
-    # A list cut short keeps only its size.
-    assert rs.normalise('3 of 9: t-1797651836, s-1797651836, r-1797651836 ...') == '{3 ITEMS} ...'
+    # A list cut short keeps only its size; the text before it stays.
+    assert rs.normalise('3 of 9: t-1797651836, s-1797651836, r-1797651836 ...') == '3 of 9: {3 ITEMS} ...'
+    # So a change in the real count still shows.
+    assert rs.normalise('3 of 10: t-1797651836, s-1797651836, r-1797651836 ...') == '3 of 10: {3 ITEMS} ...'
+    # The text before a list does not sort in with the names.
+    assert rs.normalise('Fail: b-1797651836, a-1797651836') == 'Fail: a-{EPOCH}, b-{EPOCH}'
 
 
 def _report(tmp_path, name, acct, raw, full, extra=()):
