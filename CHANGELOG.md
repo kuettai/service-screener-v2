@@ -12,7 +12,10 @@ Nothing yet.
 
 ## 2.6.0 - <date TBD by user>
 
-Changes since 2.5.0 (30 March 2026).
+Changes since 2.5.0 (30 March 2026). 2.5.0 had 558 checks across 21 services. Checks and
+services added from April to November 2026 by direct commits (for example ACM, CodeBuild,
+EMR, Athena, AppSync, Access Analyzer, Security Hub and Inspector) are in the counts below
+but not listed one by one; the lists cover the pull requests named.
 
 ### Highlights
 
@@ -20,7 +23,7 @@ Changes since 2.5.0 (30 March 2026).
 - The scan needs less access: `SecurityAudit` + `ViewOnlyAccess` + a small extra-read policy, not `ReadOnlyAccess`. kuettai/service-screener-v2#120
 - At scan start the scan checks its own role and warns if it can do too much or too little. kuettai/service-screener-v2#124
 - Install with one script: `scripts/install.sh`. kuettai/service-screener-v2#123
-- About 135 new checks: 1,386 checks across 58 services (1,251 before). kuettai/service-screener-v2#111 kuettai/service-screener-v2#113 kuettai/service-screener-v2#80
+- 1,386 checks across 58 services (558 across 21 at 2.5.0). About 135 of them came in December 2026 (1,251 on 1 December). kuettai/service-screener-v2#111 kuettai/service-screener-v2#113 kuettai/service-screener-v2#80
 - The Modernize page is rebuilt from scan findings. kuettai/service-screener-v2#116
 - New `--scan-groups` scans a named subset of services. kuettai/service-screener-v2#105
 - New Findings by Check page in the report. kuettai/service-screener-v2#101

@@ -34,6 +34,9 @@ A short checklist for the maintainer. Version numbers follow
 7. **Install check.** In a clean HOME or container: `bash scripts/install.sh --no-ui`, then
    `screener --help`.
 8. **Merge** the release pull request into `main`.
+Steps 9 and 10 are for the maintainer to run by hand. Agents and CI never create tags or
+GitHub releases.
+
 9. **Tag** the merge commit on `main` and push the tag:
 
    ```bash
