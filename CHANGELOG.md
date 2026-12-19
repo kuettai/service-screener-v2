@@ -21,6 +21,7 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 - A repeat scan with a matching checkpoint and no terminal on stdin (scheduler, MCP, CI) no longer crashes with `EOFError` at the resume prompt. It starts a fresh scan, the same as `--resume 0`, and prints one line saying so. Pass `--resume 1` to resume. Interactive runs still ask.
 - **EKS:** a cluster deleted between `list_clusters` and `describe_cluster` (or `list_tags_for_resource`) no longer fails the whole EKS scan. That cluster is skipped with one info line; the other clusters are still scanned.
 - `tests/emulator/test_emu_eks.py` waits for each test's cluster to be deleted, so the next test's scan no longer reads a cluster that disappears mid-scan.
+- Scheduler: `cdk synth` now installs openpyxl into the result-processor Lambda, so it no longer fails with `No module named 'openpyxl'` when the manual `pip install -t .` step was skipped. No Docker needed.
 - Charts no longer leak from one service to another in the report. `Service.chartsConfig` was a class attribute, so every service scanned in the same worker shared it, and EC2's `EC2 Instance Utilization` chart showed on services scanned after EC2. It is now set per service object.
 - `scripts/report-snapshot.py` replaces the event count of the CloudTrail threat checks with `{SAMPLED}`. They sample until a time budget runs out, so the count changed between two runs of the same scan.
 
