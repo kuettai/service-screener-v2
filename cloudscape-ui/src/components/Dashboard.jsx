@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { useNavigate } from 'react-router';
+import { useCollection } from '@cloudscape-design/collection-hooks';
 import Alert from '@cloudscape-design/components/alert';
 import Box from '@cloudscape-design/components/box';
 import Button from '@cloudscape-design/components/button';
@@ -24,6 +25,7 @@ import {
   getCategoryStyle,
   filterUserCategories
 } from '../utils/formatters';
+import { SEVERITY } from '../utils/severity';
 import EmptyState from './EmptyState';
 import CategoryCard from './CategoryCard';
 import ContentEnrichment from './ContentEnrichment';
@@ -40,7 +42,10 @@ const CATEGORY_NAMES = {
   O: 'Operation'
 };
 
-const SEVERITY_NAMES = { H: 'High', M: 'Medium', L: 'Low', I: 'Informational' };
+// A severity count cell: the count with the shared severity icon, or a dash.
+const severityCell = (code, count) => (count > 0
+  ? <StatusIndicator type={SEVERITY[code].status}>{count}</StatusIndicator>
+  : <Box color="text-status-inactive">—</Box>);
 
 const StatBlock = ({ label, value, color, description }) => (
   <div>
@@ -65,8 +70,6 @@ const StatBlock = ({ label, value, color, description }) => (
  */
 const Dashboard = ({ data }) => {
   const navigate = useNavigate();
-  const [filterText, setFilterText] = useState('');
-  const [currentPageIndex, setCurrentPageIndex] = useState(1);
 
   const stats = useMemo(() => calculateDashboardStats(data), [data]);
   const serviceStats = useMemo(() => getServiceStats(data), [data]);
@@ -83,19 +86,29 @@ const Dashboard = ({ data }) => {
     });
   }, [serviceStats]);
 
-  const filteredServices = useMemo(() => {
-    if (!filterText.trim()) return rankedServices;
-
-    const needle = filterText.trim().toLowerCase();
-    return rankedServices.filter(service =>
-      service.serviceName.toLowerCase().includes(needle)
-    );
-  }, [rankedServices, filterText]);
-
-  const paginatedServices = useMemo(() => {
-    const start = (currentPageIndex - 1) * PAGE_SIZE;
-    return filteredServices.slice(start, start + PAGE_SIZE);
-  }, [filteredServices, currentPageIndex]);
+  // Filter, sort and page in one place. No default sorting column: until the
+  // reader picks one, rows keep the worst-first ranking above.
+  const {
+    items: pagedServices,
+    filteredItemsCount,
+    collectionProps,
+    filterProps,
+    paginationProps,
+    actions
+  } = useCollection(rankedServices, {
+    filtering: {
+      filteringFunction: (item, text) => {
+        const needle = text.trim().toLowerCase();
+        return !needle
+          || item.serviceName.toLowerCase().includes(needle)
+          || formatServiceName(item.serviceName).toLowerCase().includes(needle);
+      }
+    },
+    sorting: {},
+    pagination: { pageSize: PAGE_SIZE }
+  });
+  const filterText = filterProps.filteringText;
+  const filteredCount = filteredItemsCount ?? rankedServices.length;
 
   // All five pillars always render, so a clean pillar reads as "clean" rather
   // than silently disappearing.
@@ -121,7 +134,7 @@ const Dashboard = ({ data }) => {
     params.append('type', CATEGORY_NAMES[category] || category);
 
     if (severity) {
-      params.append('severity', SEVERITY_NAMES[severity] || severity);
+      params.append('severity', SEVERITY[severity]?.label || severity);
     }
 
     navigate(`/page/findings?${params.toString()}`);
@@ -136,7 +149,9 @@ const Dashboard = ({ data }) => {
           {formatServiceName(item.serviceName)}
         </Link>
       ),
-      sortingField: 'serviceName'
+      sortingField: 'serviceName',
+      sortingComparator: (a, b) =>
+        formatServiceName(a.serviceName).localeCompare(formatServiceName(b.serviceName))
     },
     {
       id: 'total',
@@ -148,27 +163,21 @@ const Dashboard = ({ data }) => {
     {
       id: 'high',
       header: 'High',
-      cell: item => item.high > 0
-        ? <StatusIndicator type="error">{item.high}</StatusIndicator>
-        : <Box color="text-status-inactive">—</Box>,
+      cell: item => severityCell('H', item.high),
       sortingField: 'high',
       width: 110
     },
     {
       id: 'medium',
       header: 'Medium',
-      cell: item => item.medium > 0
-        ? <StatusIndicator type="warning">{item.medium}</StatusIndicator>
-        : <Box color="text-status-inactive">—</Box>,
+      cell: item => severityCell('M', item.medium),
       sortingField: 'medium',
       width: 120
     },
     {
       id: 'low',
       header: 'Low',
-      cell: item => item.low > 0
-        ? <StatusIndicator type="info">{item.low}</StatusIndicator>
-        : <Box color="text-status-inactive">—</Box>,
+      cell: item => severityCell('L', item.low),
       sortingField: 'low',
       width: 110
     },
@@ -230,9 +239,9 @@ const Dashboard = ({ data }) => {
               value={stats.totalFindings}
               description={`across ${stats.totalServices} ${stats.totalServices === 1 ? 'service' : 'services'}`}
             />
-            <StatBlock label="High" value={stats.highPriority} color="text-status-error" />
-            <StatBlock label="Medium" value={stats.mediumPriority} color="text-status-warning" />
-            <StatBlock label="Low" value={stats.lowPriority} color="text-status-info" />
+            <StatBlock label={SEVERITY.H.label} value={stats.highPriority} color={SEVERITY.H.text} />
+            <StatBlock label={SEVERITY.M.label} value={stats.mediumPriority} color={SEVERITY.M.text} />
+            <StatBlock label={SEVERITY.L.label} value={stats.lowPriority} color={SEVERITY.L.text} />
           </ColumnLayout>
 
           <Box>
@@ -269,14 +278,16 @@ const Dashboard = ({ data }) => {
 
       {/* Services, ranked worst-first */}
       <Table
+        {...collectionProps}
         variant="container"
         columnDefinitions={columnDefinitions}
-        items={paginatedServices}
+        items={pagedServices}
+        ariaLabels={{ tableLabel: 'Services' }}
         header={
           <Header
             variant="h2"
-            counter={`(${filteredServices.length})`}
-            description="Ranked by high-severity findings first"
+            counter={`(${filteredCount})`}
+            description="Ranked by high-severity findings first. Select a column to sort."
           >
             Services
           </Header>
@@ -284,36 +295,31 @@ const Dashboard = ({ data }) => {
         filter={
           rankedServices.length > PAGE_SIZE ? (
             <TextFilter
-              filteringText={filterText}
+              {...filterProps}
               filteringPlaceholder="Find a service"
               filteringAriaLabel="Filter services"
-              onChange={({ detail }) => {
-                setFilterText(detail.filteringText);
-                setCurrentPageIndex(1);
-              }}
-              countText={`${filteredServices.length} ${filteredServices.length === 1 ? 'match' : 'matches'}`}
+              countText={`${filteredCount} ${filteredCount === 1 ? 'match' : 'matches'}`}
             />
           ) : undefined
         }
         pagination={
-          filteredServices.length > PAGE_SIZE ? (
-            <Pagination
-              currentPageIndex={currentPageIndex}
-              pagesCount={Math.ceil(filteredServices.length / PAGE_SIZE)}
-              onChange={({ detail }) => setCurrentPageIndex(detail.currentPageIndex)}
-            />
-          ) : undefined
+          filteredCount > PAGE_SIZE ? <Pagination {...paginationProps} /> : undefined
         }
         empty={
-          <EmptyState
-            title={filterText ? 'No matching services' : 'No services found'}
-            description={
-              filterText
-                ? 'No service name matches your filter.'
-                : 'No service data available in this report.'
-            }
-            icon="search"
-          />
+          filterText ? (
+            <EmptyState
+              title="No matching services"
+              description="No service name matches your filter."
+              icon="search"
+              action={<Button onClick={() => actions.setFiltering('')}>Clear filter</Button>}
+            />
+          ) : (
+            <EmptyState
+              title="No services found"
+              description="This report has no service results. Run Service Screener again with --services to choose what to scan."
+              icon="search"
+            />
+          )
         }
         wrapLines
       />
