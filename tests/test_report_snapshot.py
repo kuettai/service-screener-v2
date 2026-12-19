@@ -29,6 +29,12 @@ def _run(*args):
     ('rds-sim-events-20261219-034838', 'rds-sim-events-{DATE}'),
     ('ss-test-sns-fifo-20261219', 'ss-test-sns-fifo-{DATE}'),
     ('stack ssv2-1a2b3c4d5e', 'stack ssv2-{RANDOM}'),
+    ('Bucket::eks-sim-fl-1797651836-15390', 'Bucket::eks-sim-fl-{EPOCH}-{RANDOM}'),
+    ('ssTestMemory_20261219_052008', 'ssTestMemory_{DATE}'),
+    ('(ssv2-pg-os-7254.auth.<region>.amazoncognito.com)', '(ssv2-pg-os-{RANDOM}.auth.<region>.amazoncognito.com)'),
+    ("Parameter 'CFN-TestParameter-iPghJkm1e0YT'", "Parameter 'CFN-TestParameter-{CFNID}'"),
+    ('Log::/aws/bedrock-agentcore/runtimes/ssv2_pg_bad_jwt_rt-s6ed2x9unq-DEFAULT',
+     'Log::/aws/bedrock-agentcore/runtimes/ssv2_pg_bad_jwt_rt-{RTID}-DEFAULT'),
     ('EC2::i-01ac4e436676281c6', 'EC2::i-{ID}'),
     ('key mrk-4fa0aa8ca351484b8860b5c3c3049dc6', 'key mrk-{ID}'),
     ('Cloudfront::E60DF9NUDH2WV2', 'Cloudfront::{CFID}'),
@@ -57,6 +63,16 @@ def test_volatile_keys_and_number_series():
                                         'chart': [3, 1, 2]}}
 
 
+def test_message_worked_out_from_a_random_name_keeps_status_only():
+    raw = {'UnpredictableBucketNames': [-1, 'Predictable: sequential numbers, common word: test']}
+    full = {'UnpredictableBucketNames': {'criticality': 'I', 'value': 'Predictable: common word: test'}}
+    assert rs.normalise(raw) == {'UnpredictableBucketNames': [-1, 'Predictable: {FROM-NAME}']}
+    assert rs.normalise(full) == {'UnpredictableBucketNames': {'criticality': 'I', 'value': 'Predictable: {FROM-NAME}'}}
+    # A pass, and every other check, keep their message.
+    assert rs.normalise({'UnpredictableBucketNames': [1, 'Unpredictable']}) == {'UnpredictableBucketNames': [1, 'Unpredictable']}
+    assert rs.normalise({'Other': [-1, 'Predictable: x']}) == {'Other': [-1, 'Predictable: x']}
+
+
 def test_status_pairs_keep_order_and_name_lists_are_sorted():
     assert rs.normalise({'R1': [-1, 'off']}) == {'R1': [-1, 'off']}
     assert rs.normalise(['b', 'a']) == ['a', 'b']
@@ -81,6 +97,9 @@ def test_lists_inside_strings():
     assert rs.normalise('3 of 9: t-1797651836, s-1797651836, r-1797651836 ...') == '3 of 9: {3 ITEMS} ...'
     # So a change in the real count still shows.
     assert rs.normalise('3 of 10: t-1797651836, s-1797651836, r-1797651836 ...') == '3 of 10: {3 ITEMS} ...'
+    # The "(+N more)" form is a cut list too.
+    assert rs.normalise('6 of 6 pool(s) unprotected: p-20261219, q-20261219 (+4 more)') == \
+        '6 of 6 pool(s) unprotected: {2 ITEMS} (+4 more)'
     # The text before a list does not sort in with the names.
     assert rs.normalise('Fail: b-1797651836, a-1797651836') == 'Fail: a-{EPOCH}, b-{EPOCH}'
 

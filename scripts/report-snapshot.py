@@ -46,10 +46,18 @@ def _ephemeral_port(m):
 SCRUBS = [
     # 2026-12-19T03:41:10.123+00:00, 2026-12-19 03:41:10
     (re.compile(r'\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?'), '{TIME}'),
-    # name suffixes: -20261219-034838, -20261219034838, -20261219
-    (re.compile(r'(?<=[-_])20\d{6}(?:-?\d{6})?(?!\d)'), '{DATE}'),
+    # name suffixes: -20261219-034838, -20261219034838, _20261219_052008, -20261219
+    (re.compile(r'(?<=[-_])20\d{6}(?:[-_]?\d{6})?(?!\d)'), '{DATE}'),
     # name suffix: -1797651836 (epoch seconds)
     (re.compile(r'(?<=[-_])1[6-9]\d{8}(?!\d)'), '{EPOCH}'),
+    # bash $RANDOM after an epoch suffix: eks-sim-fl-1797651836-15390
+    (re.compile(r'(?<=\{EPOCH\}-)\d{1,5}(?!\d)'), '{RANDOM}'),
+    # AgentCore runtime ids in log group names: ssv2_pg_bad_jwt_rt-s6ed2x9unq-DEFAULT
+    (re.compile(r'(?<=_rt-)[a-z0-9]{10}(?=-DEFAULT\b)'), '{RTID}'),
+    # bash $RANDOM in a Cognito domain prefix: ssv2-pg-os-7254.auth.<region>...
+    (re.compile(r'(?<=-)\d{1,5}(?=\.auth\.)'), '{RANDOM}'),
+    # CloudFormation physical name suffix: CFN-TestParameter-iPghJkm1e0YT
+    (re.compile(r'\b(CFN-[A-Za-z0-9]+)-[A-Za-z0-9]{12}\b'), r'\1-{CFNID}'),
     # ssv2-<hex> (random stack names)
     (re.compile(r'\bssv2-[0-9a-f]{8,}\b'), 'ssv2-{RANDOM}'),
     # emulator resource ids: i-01ac4e436676281c6, vpc-..., subnet-..., sg-...
@@ -67,8 +75,17 @@ SCRUBS = [
     # ephemeral ports: https://127.0.0.1:36349, "Port 34793"
     (re.compile(r'(\b(?:127\.0\.0\.1|localhost):|\bPort )(\d{5})\b'), _ephemeral_port),
 ]
+# Checks whose message is worked out from the characters of a name the seeds
+# make random (digits of an epoch suffix, a random bucket name). Under these
+# keys the message after the status word goes; the status [-1/1] stays.
+FROM_NAME = {
+    # S3Bucket: "Predictable: sequential numbers, common word: test"
+    'UnpredictableBucketNames': (re.compile(r'^Predictable: .*$'), 'Predictable: {FROM-NAME}'),
+}
 # A run of text between HTML tags, ';' or a line break, read as a ", " list.
 SEGMENT = re.compile(r'[^<>;\n]+')
+# How a check marks a list it cut short.
+CUT_MARK = re.compile(r' \.\.\.$| \(\+\d+ more\)$')
 
 
 class SnapshotError(Exception):
@@ -113,11 +130,14 @@ def _sort_segment(m):
     head, sep, first = seg.partition(': ')
     if not sep or '{' in head:
         head, sep, first = '', '', seg
+    # A list the check cut short ("a, b, c ..." or "a, b (+3 more)") shows names
+    # picked by sort order or listing order, which follow the random names: keep
+    # the size and the cut marker only.
+    cut = CUT_MARK.search(first)
+    if cut:
+        n = len(first[:cut.start()].split(', '))
+        return f'{head}{sep}{{{n} ITEMS}}{cut.group(0)}'
     items = first.split(', ')
-    # A list the check cut short ("a, b, c ...") was cut after sorting the real
-    # names, so which names made it in changes from run to run: keep the size only.
-    if seg.endswith(' ...'):
-        return f'{head}{sep}{{{len(items)} ITEMS}} ...'
     return head + sep + ', '.join(sorted(items))
 
 
@@ -127,6 +147,16 @@ def _scrub_text(s, accounts):
     for pattern, repl in SCRUBS:
         s = pattern.sub(repl, s)
     return SEGMENT.sub(_sort_segment, s)
+
+
+def _subStrings(obj, pattern, repl):
+    if isinstance(obj, str):
+        return pattern.sub(repl, obj)
+    if isinstance(obj, list):
+        return [_subStrings(v, pattern, repl) for v in obj]
+    if isinstance(obj, dict):
+        return {k: _subStrings(v, pattern, repl) for k, v in obj.items()}
+    return obj
 
 
 def _canon(obj):
@@ -145,6 +175,8 @@ def normalise(obj, accounts=()):
         for k, v in obj.items():
             nk = _scrub_text(k, accounts) if isinstance(k, str) else k
             nv = '{VOLATILE}' if k in VOLATILE_KEYS else normalise(v, accounts)
+            if k in FROM_NAME:
+                nv = _subStrings(nv, *FROM_NAME[k])
             groups.setdefault(nk, []).append(nv)
         out = {}
         for nk, vals in groups.items():

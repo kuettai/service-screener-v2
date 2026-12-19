@@ -282,8 +282,9 @@ python3 scripts/report-snapshot.py --compare ../snap-main.json ../snap-branch.js
   so CI time is the same.
 - Use the same `E2E_SERVICES` for both runs. Run them one after the other, not in parallel.
 - Lists of names and of records are sorted, so a pure order change does not show. A check
-  that cuts a list short (`a, b, c ...`) keeps only the size, because which names make the
-  cut depends on random seed names. Text before the list (`3 of 9: `) stays, so a change
+  that cuts a list short (`a, b, c ...` or `a, b (+3 more)`) keeps only the size, because
+  which names make the cut depends on random seed names. `UnpredictableBucketNames` keeps
+  only its status: its message is worked out from the random digits in the seed's names. Text before the list (`3 of 9: `) stays, so a change
   in the real count still shows.
 - A diff you did not mean is a behaviour change: fix it, or explain it in the PR body.
 - Without the emulator: `python3 scripts/report-snapshot.py output.zip --out snap.json`
