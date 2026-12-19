@@ -1,13 +1,20 @@
-from html import escape
+from html import escape, unescape
 import os
 import json
+import re
 
 from utils.Config import Config
 import constants as _C
 
+# The <a> that utils.Tools.htmlLink writes: href is the last attribute, single-quoted.
+_LINK_RE = re.compile(r"<a\b[^>]*\bhref='([^']*)'[^>]*>(.*?)</a>", re.S)
+# A section key that is only unique inside its category.
+_LOCAL_ID_RE = re.compile(r'^(BP)?\d+$')
+
 class Framework():
     def __init__(self, data):
         self.stats = []
+        self.controls = []
         self.data = data
         self.framework = type(self).__name__
         pass
@@ -55,6 +62,7 @@ class Framework():
         if 'emptyCheckDefaultMsg' in self.map['metadata']:
             emptyCheckDefaultMsg = self.map['metadata']['emptyCheckDefaultMsg']
         
+        controls = []
         for title, sections in self.map['mapping'].items():
             # outp.append(self.formatTitle(title))
             # [Manual, Compliant, Not Comply]
@@ -65,22 +73,24 @@ class Framework():
             for section, maps in sections.items():
                 arr = []
                 checks = links = ''
+                pre = []
                 if len(maps) == 0:
                     # outp.append("Framework does not has relevant check, manual intervention required")
                     comp = 0
                     checks = emptyCheckDefaultMsg
                 
                 else: 
-                    pre = []
                     for _m in maps:
                         tmp = self.getContent(_m)
                         pre.append(tmp)
                         
                     checks, links, comp = self.formatCheckAndLinks(pre)
 
+                rawTitle, rawSection = title, section
                 title, section, checks, comp = self._hookPostItemActivity(title, section, checks, comp)
                 
                 outp.append([title, section, comp, checks, links])
+                controls.append(self.buildControl(rawTitle, rawSection, comp, maps, pre))
                 pos = comp
                 if(comp==-1):
                     pos = 2
@@ -89,7 +99,59 @@ class Framework():
         
         self._hookPostItemsLoop()
         self.stats = summ
+        self.controls = controls
         return outp
+
+    # Structured view of one control, next to the HTML row in `details`
+    # (docs/dev-agents.md, "framework_<NAME>.controls").
+    def buildControl(self, category, section, comp, maps, packedData):
+        cid, title = self.splitControlId(category, section)
+        checks = []
+        refs = []
+        seen = set()
+        for _m, v in zip(maps, packedData):
+            if not _m or not v:
+                continue
+            serv, check = _m.split(".")
+            checks.append({"service": serv, "check": check, "status": self.checkStatus(v)})
+            for url, text in _LINK_RE.findall(v.get('l') or ''):
+                if url in seen:
+                    continue
+                seen.add(url)
+                refs.append({"title": unescape(re.sub(r'<[^>]+>', '', text)).strip() or url, "url": url})
+
+        return {
+            "id": cid,
+            "title": self.controlTitle(category, section, title),
+            "category": category,
+            "section": section,
+            "status": comp,
+            "checks": checks,
+            "references": refs
+        }
+
+    @staticmethod
+    def splitControlId(category, section):
+        """(id, title from the map key). Keys are 'CloudTrail.' + '1', 'SEC01' + 'BP01',
+        'CC1.1 - Title' (SOC2) or 'FND01-BP01 Title' (WAFS2027)."""
+        sid, sep, title = section.partition(' - ')
+        if not sep:
+            sid, _, title = section.partition(' ')
+        sid, title = sid.strip(), title.strip()
+        if category.endswith('.'):
+            return category + sid, title
+        if _LOCAL_ID_RE.match(sid):
+            # 'SEC01' + 'BP01' -> 'SEC01-BP01'; RMiT '10.18' + '1' -> '10.18-1'
+            return category + '-' + sid, title
+        return sid, title
+
+    # Overridden by frameworks that know titles outside the map (WAFS with the WA Tool).
+    def controlTitle(self, category, section, mapTitle):
+        return mapTitle
+
+    # 'fail' | 'pass' for the base logic: a check not in the failure summary counts as passed.
+    def checkStatus(self, packed):
+        return 'fail' if 'r' in packed else 'pass'
     
     def generateGraphInformation(self):
         outp = {}
