@@ -22,7 +22,8 @@ A short checklist for the maintainer. Version numbers follow
    `python3 scripts/RuleCount.py` rewrites `info.json`, whose per-service counts show in
    the report; run it when checks were added.
 5. **Dependencies.** Python pins are exact (`==`). Bump them on purpose (see below), never
-   as a side effect.
+   as a side effect. Then refresh the licence list with
+   `python3 scripts/third_party_licenses.py` (writes `docs/THIRD_PARTY_LICENSES.md`).
 6. **Gate.** Run the full local gate, end-to-end scan included, and keep the results block:
 
    ```bash
