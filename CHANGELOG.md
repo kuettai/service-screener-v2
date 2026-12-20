@@ -22,6 +22,10 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 - The scheduler's four Lambda functions (config updater, result processor, image build start and check) run on `python3.13` (was `python3.12`), the same minimum as the scanner. Redeploy the scheduler stack to move them.
 - **IAM:** `ssm:GetMaintenanceWindowTask` moves from `docs/iam/ServiceScreenerExtraRead.json` (and the cross-account template) to the optional `docs/iam/ServiceScreenerOptionalDataRead.json`, because it can return task parameter values. Without it, `ssmNoAutomatedPatching` says `Unable to evaluate` for a maintenance window task registered with invocation parameters; the scan-role check does not list it as missing. Update the stack set and redeploy the scheduler to drop it.
 
+### Removed
+
+- Unused files: `poc/` (an empty npm lock file), `.vscode/` (an empty `settings.json`), the Cloud9 temp file `frameworks/MSR/.~c9_invoke_T7uTi.py`, and the unused `BOTOCORE_DIR` constant in `constants.py`.
+
 ### Fixed
 
 - A repeat scan with a matching checkpoint and no terminal on stdin (scheduler, MCP, CI) no longer crashes with `EOFError` at the resume prompt. It starts a fresh scan, the same as `--resume 0`, and prints one line saying so. Pass `--resume 1` to resume. Interactive runs still ask.
