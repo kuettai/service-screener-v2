@@ -103,8 +103,8 @@ class Framework():
         self.controls = controls
         return outp
 
-    # Structured view of one control, next to the HTML row in `details`
-    # (docs/dev-agents.md, "framework_<NAME>.controls").
+    # Structured view of one control, the api-full.json form of the HTML row
+    # the AdminLTE page shows (docs/dev-agents.md, "framework_<NAME>.controls").
     def buildControl(self, category, section, comp, maps, packedData):
         cid, title = self.splitControlId(category, section)
         checks = []
@@ -156,7 +156,7 @@ class Framework():
 
     # 'fail' | 'pass' | 'notRun' for the base logic: a check of a scanned service that is
     # not in the failure summary counts as passed; a service not in the scan is notRun.
-    # (`details` still shows both as passed.)
+    # (The AdminLTE page still shows both as passed.)
     def checkStatus(self, packed, serv, check):
         if 'r' in packed:
             return 'fail'

@@ -83,6 +83,12 @@ describe('FrameworkDetail resource lists (old reports, no controls)', () => {
     expect(container.textContent).toContain('&lt;img src=x data-t=b&gt;');
   });
 
+  it('shows the root user name without the old <b> tags (services/iam/Iam.py)', () => {
+    const { container } = draw(report(describe_('User::&lt;b&gt;root_id&lt;/b&gt;')));
+    expect(container.textContent).toContain('User::root_id');
+    expect(container.textContent).not.toContain('<b>');
+  });
+
   it('joins category and rule id into one control id', () => {
     const { container } = draw(report(describe_('i-1')));
     expect(rowTexts(container)).toEqual(['Category.1']);

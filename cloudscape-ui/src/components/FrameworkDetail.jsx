@@ -20,7 +20,7 @@ import ProgressBar from '@cloudscape-design/components/progress-bar';
 import StatusIndicator from '@cloudscape-design/components/status-indicator';
 
 import { getFrameworkData } from '../utils/dataLoader';
-import { decodeHtml } from '../utils/htmlDecoder';
+import { decodeHtml, resourceText } from '../utils/htmlDecoder';
 import { formatServiceName } from '../utils/formatters';
 import { findingsLinkFor } from './FindingsByCheckPage';
 import {
@@ -101,7 +101,7 @@ const CheckLine = ({ check, data }) => {
       {check.resources?.length > 0 && (
         <Box padding={{ left: 'l' }} color="text-body-secondary" fontSize="body-s">
           {check.resources.map((r, j) => (
-            <div key={j}>{r.region !== null && <b>[{r.region}]</b>}{r.names}</div>
+            <div key={j}>{r.region !== null && <b>[{r.region}]</b>}{resourceText(r.names)}</div>
           ))}
         </Box>
       )}
@@ -253,14 +253,16 @@ const FrameworkPage = ({ data, frameworkName }) => {
       header: 'Control',
       cell: r => <Box fontWeight="bold">{controlLabel(r)}</Box>,
       sortingComparator: byId,
-      width: 260
+      width: 170,
+      minWidth: 120
     },
     {
       id: 'category',
       header: 'Category',
       cell: r => r.category.replace(/\.$/, ''),
       sortingField: 'category',
-      width: 140
+      width: 100,
+      minWidth: 80
     },
     {
       id: 'status',
@@ -270,7 +272,8 @@ const FrameworkPage = ({ data, frameworkName }) => {
         return <span style={{ whiteSpace: 'nowrap' }}><StatusIndicator type={s.type}>{s.label}</StatusIndicator></span>;
       },
       sortingComparator: (a, b) => (STATUS_RANK[a.status] ?? 1) - (STATUS_RANK[b.status] ?? 1),
-      width: 170
+      width: 140,
+      minWidth: 130
     },
     {
       id: 'checks',
@@ -278,13 +281,16 @@ const FrameworkPage = ({ data, frameworkName }) => {
       cell: r => r.checks.length > 0
         ? <MappedChecks checks={r.checks} data={data} />
         : (r.legacyHtml ? <LegacyText html={r.legacyHtml} /> : <Box color="text-status-inactive">No mapped check</Box>),
-      width: 420
+      width: 260,
+      minWidth: 200
     },
     {
       id: 'references',
       header: 'References',
       cell: r => <ReferenceList references={r.references} />,
-      width: 260
+      // Last column: with resizableColumns it takes the width left over.
+      width: 240,
+      minWidth: 240
     }
   ];
 
@@ -306,6 +312,7 @@ const FrameworkPage = ({ data, frameworkName }) => {
         {...collectionProps}
         columnDefinitions={columnDefinitions}
         items={items}
+        resizableColumns
         variant="container"
         header={
           <Header
