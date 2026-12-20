@@ -4,7 +4,7 @@ import { MemoryRouter, Routes, Route } from 'react-router';
 import createWrapper from '@cloudscape-design/components/test-utils/dom';
 
 import ServiceDetail from '../components/ServiceDetail';
-import { toRows } from '../components/ServiceFindingsTable';
+import { toRows, loadPreferences } from '../components/ServiceFindingsTable';
 import { parseLinks } from '../components/FindingDetail';
 import { getServiceFindings } from '../utils/dataLoader';
 import { REPORT } from './fixtures/report';
@@ -218,5 +218,25 @@ describe('table rows and links', () => {
     expect(parseLinks(html)).toEqual([{ href: 'https://docs.aws.amazon.com/x', title: '(docs.aws.amazon.com) X' }]);
     expect(parseLinks(JSON.stringify(html))).toHaveLength(1);
     expect(parseLinks(undefined)).toEqual([]);
+  });
+});
+
+describe('table preferences', () => {
+  afterEach(() => window.localStorage.clear());
+
+  it('keeps a saved page size and columns, and drops bad values', () => {
+    expect(loadPreferences().pageSize).toBe(20);
+
+    const display = loadPreferences().contentDisplay.map(c => (c.id === 'title' ? { ...c, visible: false } : c));
+    window.localStorage.setItem('ssv2-service-table-preferences', JSON.stringify({ pageSize: 10, contentDisplay: display }));
+    expect(loadPreferences().pageSize).toBe(10);
+    expect(loadPreferences().contentDisplay.find(c => c.id === 'title').visible).toBe(false);
+
+    window.localStorage.setItem('ssv2-service-table-preferences', JSON.stringify({ pageSize: 7, contentDisplay: [{ id: 'x' }] }));
+    expect(loadPreferences().pageSize).toBe(20);
+    expect(loadPreferences().contentDisplay.find(c => c.id === 'title').visible).toBe(true);
+
+    window.localStorage.setItem('ssv2-service-table-preferences', '{not json');
+    expect(loadPreferences().pageSize).toBe(20);
   });
 });

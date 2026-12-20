@@ -11,6 +11,11 @@ import Header from '@cloudscape-design/components/header';
 import Link from '@cloudscape-design/components/link';
 import SpaceBetween from '@cloudscape-design/components/space-between';
 import Table from '@cloudscape-design/components/table';
+import {
+  colorTextBodyDefault,
+  colorTextNotificationDefault,
+  colorTextStatusInactive
+} from '@cloudscape-design/design-tokens';
 
 import {
   getCostHighlights,
@@ -54,18 +59,19 @@ const TOP_N = 10;
 // lands on the worst service/pillar intersection.
 const heatStyle = (weight, maxWeight) => {
   if (!weight) {
-    return { backgroundColor: 'transparent', color: '#5f6b7a' };
+    return { backgroundColor: 'transparent', color: colorTextStatusInactive };
   }
 
   const intensity = maxWeight > 0 ? weight / maxWeight : 0;
 
-  // Pale amber through to deep red. Text flips to white once the background is
-  // dark enough that dark text would fail contrast.
+  // A see-through red over the page, pale through to deep. Text uses design
+  // tokens so it reads in light and dark mode: the body text colour on pale
+  // cells, white once the red is deep enough that body text would fail contrast.
   const background = `rgba(211, 50, 18, ${0.08 + intensity * 0.82})`;
 
   return {
     backgroundColor: background,
-    color: intensity > 0.55 ? '#ffffff' : '#16191f',
+    color: intensity > 0.55 ? colorTextNotificationDefault : colorTextBodyDefault,
     fontWeight: 600,
     textAlign: 'center',
     borderRadius: '4px',

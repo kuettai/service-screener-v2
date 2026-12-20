@@ -260,7 +260,9 @@ const ServiceDetail = () => {
         </ColumnLayout>
       </Container>
 
+      {/* key: a new service starts with no filter, sort or page left over */}
       <ServiceFindingsTable
+        key={serviceName}
         serviceName={serviceName}
         findings={findings}
         selected={selected}
@@ -360,6 +362,9 @@ const ServiceDetail = () => {
 
   return (
     <AppLayout
+      // Without it the side panel is a full viewport tall below the top bar,
+      // so its last links (page top) or its close button (page bottom) fall off screen.
+      headerSelector="#ssv2-top-nav"
       navigationHide
       toolsHide
       disableContentPaddings

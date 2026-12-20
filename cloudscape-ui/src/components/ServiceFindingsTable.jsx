@@ -130,13 +130,50 @@ const DEFAULT_PREFERENCES = {
   ]
 };
 
+const PREFERENCES_KEY = 'ssv2-service-table-preferences';
+
+/**
+ * The saved table preferences, checked field by field against the defaults,
+ * so a stale or hand-edited value never breaks the table.
+ */
+export const loadPreferences = () => {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(PREFERENCES_KEY) || 'null');
+    if (!saved || typeof saved !== 'object') return DEFAULT_PREFERENCES;
+    const ids = DEFAULT_PREFERENCES.contentDisplay.map(item => item.id);
+    const display = Array.isArray(saved.contentDisplay)
+      && saved.contentDisplay.length === ids.length
+      && saved.contentDisplay.every(item => item && ids.includes(item.id) && typeof item.visible === 'boolean')
+      && new Set(saved.contentDisplay.map(item => item.id)).size === ids.length
+      ? saved.contentDisplay.map(({ id, visible }) => ({ id, visible }))
+      : DEFAULT_PREFERENCES.contentDisplay;
+    return {
+      pageSize: PAGE_SIZES.includes(saved.pageSize) ? saved.pageSize : DEFAULT_PREFERENCES.pageSize,
+      wrapLines: typeof saved.wrapLines === 'boolean' ? saved.wrapLines : DEFAULT_PREFERENCES.wrapLines,
+      stripedRows: typeof saved.stripedRows === 'boolean' ? saved.stripedRows : DEFAULT_PREFERENCES.stripedRows,
+      contentDisplay: display
+    };
+  } catch {
+    // No storage (some file:// pages) or bad JSON: use the defaults.
+    return DEFAULT_PREFERENCES;
+  }
+};
+
+const savePreferences = (preferences) => {
+  try {
+    window.localStorage.setItem(PREFERENCES_KEY, JSON.stringify(preferences));
+  } catch {
+    // Not saved; the preferences still apply until the page closes.
+  }
+};
+
 /**
  * The failed checks of one service as a Cloudscape table: property filter,
  * sort (High first by default), pages, preferences and CSV export. Selecting
  * a row, or its check name, calls `onSelect` with the finding.
  */
 const ServiceFindingsTable = ({ serviceName, findings, selected, onSelect, empty }) => {
-  const [preferences, setPreferences] = useState(DEFAULT_PREFERENCES);
+  const [preferences, setPreferences] = useState(loadPreferences);
   const rows = useMemo(() => toRows(findings), [findings]);
   const columns = useMemo(() => COLUMNS(row => onSelect(row.finding)), [onSelect]);
 
@@ -227,7 +264,11 @@ const ServiceFindingsTable = ({ serviceName, findings, selected, onSelect, empty
           confirmLabel="Confirm"
           cancelLabel="Cancel"
           preferences={preferences}
-          onConfirm={({ detail }) => setPreferences({ ...preferences, ...detail })}
+          onConfirm={({ detail }) => {
+            const next = { ...preferences, ...detail };
+            setPreferences(next);
+            savePreferences(next);
+          }}
           pageSizePreference={{
             title: 'Page size',
             options: PAGE_SIZES.map(value => ({ value, label: `${value} checks` }))

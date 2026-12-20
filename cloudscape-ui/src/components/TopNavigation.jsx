@@ -104,26 +104,30 @@ const ServiceScreenerTopNav = ({ accountId, availableAccounts = [], onAccountSwi
   }
   
   return (
-    <TopNavigation
-      identity={{
-        href: '#/',
-        title: 'Service Screener',
-        logo: {
-          src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjAgMCA0MCA0MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICA8cmVjdCB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHJ4PSI0IiBmaWxsPSIjMjMyRjNFIi8+CiAgPHBhdGggZD0iTTEyIDEySDI4VjE2SDEyVjEyWiIgZmlsbD0iI0ZGOTkwMCIvPgogIDxwYXRoIGQ9Ik0xMiAyMEgyOFYyNEgxMlYyMFoiIGZpbGw9IiNGRjk5MDAiLz4KICA8cGF0aCBkPSJNMTIgMjhIMjhWMzJIMTJWMjhaIiBmaWxsPSIjRkY5OTAwIi8+Cjwvc3ZnPgo=',
-          alt: 'Service Screener'
-        }
-      }}
-      utilities={utilities}
-      onUtilityClick={handleUtilityClick}
-      i18nStrings={{
-        searchIconAriaLabel: 'Search',
-        searchDismissIconAriaLabel: 'Close search',
-        overflowMenuTriggerText: 'More',
-        overflowMenuTitleText: 'All',
-        overflowMenuBackIconAriaLabel: 'Back',
-        overflowMenuDismissIconAriaLabel: 'Close menu'
-      }}
-    />
+    // The id lets the service page's nested AppLayout size its split panel
+    // below this bar (headerSelector in ServiceDetail.jsx).
+    <div id="ssv2-top-nav">
+      <TopNavigation
+        identity={{
+          href: '#/',
+          title: 'Service Screener',
+          logo: {
+            src: 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjAgMCA0MCA0MCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICA8cmVjdCB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHJ4PSI0IiBmaWxsPSIjMjMyRjNFIi8+CiAgPHBhdGggZD0iTTEyIDEySDI4VjE2SDEyVjEyWiIgZmlsbD0iI0ZGOTkwMCIvPgogIDxwYXRoIGQ9Ik0xMiAyMEgyOFYyNEgxMlYyMFoiIGZpbGw9IiNGRjk5MDAiLz4KICA8cGF0aCBkPSJNMTIgMjhIMjhWMzJIMTJWMjhaIiBmaWxsPSIjRkY5OTAwIi8+Cjwvc3ZnPgo=',
+            alt: 'Service Screener'
+          }
+        }}
+        utilities={utilities}
+        onUtilityClick={handleUtilityClick}
+        i18nStrings={{
+          searchIconAriaLabel: 'Search',
+          searchDismissIconAriaLabel: 'Close search',
+          overflowMenuTriggerText: 'More',
+          overflowMenuTitleText: 'All',
+          overflowMenuBackIconAriaLabel: 'Back',
+          overflowMenuDismissIconAriaLabel: 'Close menu'
+        }}
+      />
+    </div>
   );
 };
 
