@@ -247,13 +247,18 @@ const FrameworkPage = ({ data, frameworkName }) => {
     document.body.removeChild(a);
   };
 
+  // Resizable columns keep these widths; References, the last one, takes what is left.
+  // Above 1280 px half of the extra room goes to Mapped checks, so long check names
+  // do not break there while References is wide and empty. Read once per page.
+  const checksWidth = 290 + Math.round(Math.min(300, Math.max(0, (window.innerWidth - 1280) / 2)));
+
   const columnDefinitions = [
     {
       id: 'control',
       header: 'Control',
       cell: r => <Box fontWeight="bold">{controlLabel(r)}</Box>,
       sortingComparator: byId,
-      width: 170,
+      width: 140,
       minWidth: 120
     },
     {
@@ -261,8 +266,8 @@ const FrameworkPage = ({ data, frameworkName }) => {
       header: 'Category',
       cell: r => r.category.replace(/\.$/, ''),
       sortingField: 'category',
-      width: 100,
-      minWidth: 80
+      width: 120,
+      minWidth: 100
     },
     {
       id: 'status',
@@ -281,16 +286,15 @@ const FrameworkPage = ({ data, frameworkName }) => {
       cell: r => r.checks.length > 0
         ? <MappedChecks checks={r.checks} data={data} />
         : (r.legacyHtml ? <LegacyText html={r.legacyHtml} /> : <Box color="text-status-inactive">No mapped check</Box>),
-      width: 260,
+      width: checksWidth,
       minWidth: 200
     },
     {
       id: 'references',
       header: 'References',
       cell: r => <ReferenceList references={r.references} />,
-      // Last column: with resizableColumns it takes the width left over.
-      width: 240,
-      minWidth: 240
+      width: 220,
+      minWidth: 200
     }
   ];
 
