@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useParams } from 'react-router';
 import { useCollection } from '@cloudscape-design/collection-hooks';
 import Container from '@cloudscape-design/components/container';
@@ -161,12 +161,31 @@ export const ReferenceList = ({ references }) => {
 
 const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
+// Window width, updated 150 ms after a resize stops.
+const useWindowWidth = () => {
+  const [width, setWidth] = useState(window.innerWidth);
+  useEffect(() => {
+    let timer;
+    const onResize = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => setWidth(window.innerWidth), 150);
+    };
+    window.addEventListener('resize', onResize);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
+  return width;
+};
+
 /**
  * FrameworkDetail: one compliance framework, control table first, charts collapsed below.
  */
 const FrameworkPage = ({ data, frameworkName }) => {
   const frameworkData = getFrameworkData(data, frameworkName);
   const [statusFilter, setStatusFilter] = useState('all');
+  const windowWidth = useWindowWidth();
 
   const { metadata, summary } = frameworkData || {};
   const label = frameworkLabel(data, frameworkName);
@@ -249,8 +268,10 @@ const FrameworkPage = ({ data, frameworkName }) => {
 
   // Resizable columns keep these widths; References, the last one, takes what is left.
   // Above 1280 px half of the extra room goes to Mapped checks, so long check names
-  // do not break there while References is wide and empty. Read once per page.
-  const checksWidth = 290 + Math.round(Math.min(300, Math.max(0, (window.innerWidth - 1280) / 2)));
+  // do not break there while References is wide and empty. The table reads widths
+  // only when it mounts, so it is keyed on checksWidth and redrawn after a window
+  // resize; a column the user dragged goes back to these widths then.
+  const checksWidth = 290 + Math.round(Math.min(300, Math.max(0, (windowWidth - 1280) / 2)));
 
   const columnDefinitions = [
     {
@@ -313,6 +334,7 @@ const FrameworkPage = ({ data, frameworkName }) => {
       </Header>
 
       <Table
+        key={checksWidth}
         {...collectionProps}
         columnDefinitions={columnDefinitions}
         items={items}
