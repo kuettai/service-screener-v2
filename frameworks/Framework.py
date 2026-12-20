@@ -4,6 +4,7 @@ import json
 import re
 
 from utils.Config import Config
+from services.PageBuilder import escapeFindingValue
 import constants as _C
 
 # The <a> that utils.Tools.htmlLink writes: href is the last attribute, single-quoted.
@@ -223,7 +224,8 @@ class Framework():
             if "r" in v:
                 tmp = ['<ul>']
                 for _reg, _affected in v['r'].items():
-                    tmp.append("<li><b>[" + escape(str(_reg)) + "]</b>" + ", ".join(escape(str(r)) for r in _affected) + "</li>")
+                    # escapeFindingValue: a bare <b> (the IAM root user) stays bold, not text.
+                    tmp.append("<li><b>[" + escape(str(_reg)) + "]</b>" + ", ".join(escapeFindingValue(r) for r in _affected) + "</li>")
                 
                 tmp.append("</ul>")
                     
