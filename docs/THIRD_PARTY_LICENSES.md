@@ -25,7 +25,7 @@ are not listed. Made by `scripts/third_party_licenses.py`; do not edit by hand.
 | [python-dateutil](https://pypi.org/project/python-dateutil/) | 4.0.0 | BSD-3-Clause | Scanner |
 | [hypothesis](https://pypi.org/project/hypothesis/) | 6.177.1 | MPL-2.0 | Scanner |
 | [beautifulsoup4](https://pypi.org/project/beautifulsoup4/) | 4.15.0 | MIT License | Scanner |
-| [mcp](https://pypi.org/project/mcp/) | >=1.28.0,<2 (1.30.0) | MIT License | MCP server |
+| [mcp](https://pypi.org/project/mcp/) | >=1.28.0,<2 | MIT License | MCP server |
 | [aws-cdk-lib](https://pypi.org/project/aws-cdk-lib/) | 2.278.0 | Apache-2.0 | Scheduler (CDK) |
 | [constructs](https://pypi.org/project/constructs/) | 10.8.1 | Apache-2.0 | Scheduler (CDK) |
 | [aws_solutions_constructs.aws_eventbridge_lambda](https://pypi.org/project/aws_solutions_constructs.aws_eventbridge_lambda/) | 2.107.1 | Apache-2.0 | Scheduler (CDK) |
@@ -49,3 +49,23 @@ Production `dependencies` of `cloudscape-ui/package.json`, at the versions in
 | [react-is](https://www.npmjs.com/package/react-is) | 19.3.1 | MIT | Report UI (bundled) |
 | [react-router](https://www.npmjs.com/package/react-router) | 8.5.3 | MIT | Report UI (bundled) |
 | [recharts](https://www.npmjs.com/package/recharts) | 3.11.3 | MIT | Report UI (bundled) |
+
+## Bundled in the HTML report
+
+Vendored files in `adminlte/aws/res/`, copied into every AdminLTE report and `output.zip`.
+The report also loads Ionicons 2.0.1 (MIT) from `code.ionicframework.com`; it is not shipped.
+
+| Package | Version | Licence | Used by |
+|---|---|---|---|
+| [AdminLTE](https://github.com/ColorlibHQ/AdminLTE) | 3.1.0 | MIT | HTML report (`adminlte/aws/res/dist`) |
+| [Bootstrap](https://getbootstrap.com/) | 4.6.0 | MIT | HTML report (`adminlte/aws/res/plugins/bootstrap`) |
+| [Chart.js](https://www.chartjs.org/) | 2.9.4 | MIT | HTML report (`adminlte/aws/res/plugins/chart.js`) |
+| [DataTables](https://datatables.net/) | 1.11.4 | MIT | HTML report (`adminlte/aws/res/plugins/datatables`) |
+| [DataTables Bootstrap 4](https://datatables.net/) | 1.11.4 | MIT | HTML report (`adminlte/aws/res/plugins/datatables-bs4`) |
+| [DataTables Buttons (includes FileSaver.js 1.3.3, MIT)](https://datatables.net/extensions/buttons/) | 2.2.2 | MIT | HTML report (`adminlte/aws/res/plugins/datatables-buttons`) |
+| [DataTables Responsive](https://datatables.net/extensions/responsive/) | 2.2.9 | MIT | HTML report (`adminlte/aws/res/plugins/datatables-responsive`) |
+| [Font Awesome Free](https://fontawesome.com/license/free) | 5.15.3 | Icons CC-BY-4.0, fonts OFL-1.1, code MIT | HTML report (`adminlte/aws/res/plugins/fontawesome-free`) |
+| [icheck-bootstrap](https://github.com/bantikyan/icheck-bootstrap) | 3.0.1 | MIT | HTML report (`adminlte/aws/res/plugins/icheck-bootstrap`) |
+| [jQuery](https://jquery.com/) | 3.6.0 | MIT | HTML report (`adminlte/aws/res/plugins/jquery`) |
+| [OverlayScrollbars](https://kingsora.github.io/OverlayScrollbars/) | 1.13.0 | MIT | HTML report (`adminlte/aws/res/plugins/overlayScrollbars`) |
+| [Select2](https://select2.org/) | 4.0.13 | MIT | HTML report (`adminlte/aws/res/plugins/select2`) |

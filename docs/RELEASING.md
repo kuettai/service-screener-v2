@@ -24,6 +24,9 @@ A short checklist for the maintainer. Version numbers follow
 5. **Dependencies.** Python pins are exact (`==`). Bump them on purpose (see below), never
    as a side effect. Then refresh the licence list with
    `python3 scripts/third_party_licenses.py` (writes `docs/THIRD_PARTY_LICENSES.md`).
+   A pytest test fails when the file misses a dependency; a new release inside a range
+   such as `mcp>=1.28.0,<2` does not make it fail. When a file in `adminlte/aws/res/`
+   changes, update `BUNDLED` in that script.
 6. **Gate.** Run the full local gate, end-to-end scan included, and keep the results block:
 
    ```bash

@@ -43,3 +43,78 @@ def test_js_rows_cover_every_production_dependency():
 def test_requirement_files_exist():
     for path, _ in tpl.REQUIREMENTS:
         assert os.path.isfile(os.path.join(ROOT, path)), path
+
+
+def test_every_vendored_plugin_is_listed():
+    plugins = os.path.join(ROOT, 'adminlte', 'aws', 'res', 'plugins')
+    listed = {folder for folder, *_ in tpl.BUNDLED}
+    for name in os.listdir(plugins):
+        assert 'plugins/' + name in listed, 'add %s to BUNDLED' % name
+    for folder in listed:
+        assert os.path.isdir(os.path.join(ROOT, 'adminlte', 'aws', 'res', folder)), folder
+
+
+@pytest.fixture
+def no_lookups(monkeypatch):
+    """--check must not read installed metadata or the network."""
+    def boom(*a, **k):
+        raise AssertionError('--check looked a package up')
+    monkeypatch.setattr(tpl, 'from_installed', boom)
+    monkeypatch.setattr(tpl, 'from_pypi', boom)
+
+
+def test_check_committed_file_is_up_to_date(no_lookups):
+    assert tpl.check() == 0
+
+
+def _copy_tree(tmp_path, monkeypatch):
+    """A copy of the inputs under tmp_path, with tpl pointed at it."""
+    import shutil
+    for path, _ in tpl.REQUIREMENTS:
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(os.path.join(ROOT, path), tmp_path / path)
+    for rel in ('setup.py', 'docs/THIRD_PARTY_LICENSES.md',
+                'cloudscape-ui/package.json', 'cloudscape-ui/package-lock.json'):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(os.path.join(ROOT, rel), tmp_path / rel)
+    monkeypatch.setattr(tpl, 'ROOT', str(tmp_path))
+    monkeypatch.setattr(tpl, 'OUT', str(tmp_path / 'docs/THIRD_PARTY_LICENSES.md'))
+    monkeypatch.setattr(tpl, 'PACKAGE_JSON', str(tmp_path / 'cloudscape-ui/package.json'))
+    monkeypatch.setattr(tpl, 'PACKAGE_LOCK', str(tmp_path / 'cloudscape-ui/package-lock.json'))
+    return tmp_path
+
+
+@pytest.mark.parametrize('edit', ['add', 'bump', 'remove'])
+def test_check_fails_when_python_dependency_changes(tmp_path, monkeypatch, no_lookups, edit):
+    root = _copy_tree(tmp_path, monkeypatch)
+    req = root / 'requirements.txt'
+    text = req.read_text()
+    if edit == 'add':
+        text += 'six==1.17.0\n'
+    elif edit == 'bump':
+        text = text.replace('boto3==1.45.5', 'boto3==1.45.6')
+    else:
+        text = text.replace('feedparser==6.0.14\n', '')
+    req.write_text(text)
+    assert tpl.check() == 1
+
+
+def test_check_fails_when_js_dependency_is_added(tmp_path, monkeypatch, no_lookups):
+    root = _copy_tree(tmp_path, monkeypatch)
+    pkg = json.loads((root / 'cloudscape-ui/package.json').read_text())
+    pkg['dependencies']['left-pad'] = '1.3.0'
+    (root / 'cloudscape-ui/package.json').write_text(json.dumps(pkg))
+    assert tpl.check() == 1
+
+
+def test_range_is_listed_as_range():
+    """A new mcp 1.x release must not make --check fail: the row shows the range."""
+    with open(tpl.OUT) as f:
+        assert '| [mcp](https://pypi.org/project/mcp/) | >=1.28.0,<2 |' in f.read()
+
+
+def test_check_fails_when_range_changes(tmp_path, monkeypatch, no_lookups):
+    root = _copy_tree(tmp_path, monkeypatch)
+    req = root / 'usecases/mcp/mcp_server/requirements.txt'
+    req.write_text(req.read_text().replace('<2', '<3'))
+    assert tpl.check() == 1
