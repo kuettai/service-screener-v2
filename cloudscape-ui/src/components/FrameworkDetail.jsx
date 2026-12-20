@@ -164,8 +164,7 @@ const csvCell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 /**
  * FrameworkDetail: one compliance framework, control table first, charts collapsed below.
  */
-const FrameworkDetail = ({ data }) => {
-  const { frameworkName } = useParams();
+const FrameworkPage = ({ data, frameworkName }) => {
   const frameworkData = getFrameworkData(data, frameworkName);
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -421,6 +420,13 @@ const FrameworkDetail = ({ data }) => {
       </ExpandableSection>
     </SpaceBetween>
   );
+};
+
+// One route serves every framework, so React would keep the tab, filter, sort,
+// page and expanded rows of the last one. The key starts each framework fresh.
+const FrameworkDetail = ({ data }) => {
+  const { frameworkName } = useParams();
+  return <FrameworkPage key={frameworkName} data={data} frameworkName={frameworkName} />;
 };
 
 export default FrameworkDetail;

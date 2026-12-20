@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, fireEvent, within } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router';
+import { MemoryRouter, Routes, Route, Link } from 'react-router';
 
 import FrameworkDetail from '../components/FrameworkDetail';
 
@@ -176,6 +176,25 @@ describe('FrameworkDetail with structured controls', () => {
   it('uses the framework code in its own case in the title', () => {
     const { container } = draw(structured());
     expect(container.querySelector('h1').textContent).toBe('Test framework (TeST)');
+  });
+});
+
+describe('FrameworkDetail between frameworks', () => {
+  it('starts the next framework on the All tab', () => {
+    const data = { ...structured(), framework_OTHER: { ...structured().framework_TeST } };
+    const { container, getByText } = render(
+      <MemoryRouter initialEntries={['/framework/test']}>
+        <Routes>
+          <Route path="/framework/:frameworkName" element={<FrameworkDetail data={data} />} />
+        </Routes>
+        <Link to="/framework/other">other</Link>
+      </MemoryRouter>
+    );
+    fireEvent.click(getByText('Compliant (1)'));
+    expect(rowTexts(container)).toEqual(['EC2.10']);
+    fireEvent.click(getByText('other'));
+    expect(container.querySelector('h1').textContent).toBe('Test framework (OTHER)');
+    expect(rowTexts(container)).toEqual(['EC2.2 - Encrypt volumes', 'EC2.3', 'EC2.10']);
   });
 });
 
