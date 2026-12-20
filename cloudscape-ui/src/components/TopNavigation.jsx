@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import TopNavigation from '@cloudscape-design/components/top-navigation';
+import { getColorMode, setColorMode } from '../utils/theme';
 
 /**
  * TopNavigation component for Service Screener
@@ -7,6 +8,21 @@ import TopNavigation from '@cloudscape-design/components/top-navigation';
  */
 const ServiceScreenerTopNav = ({ accountId, availableAccounts = [], onAccountSwitch, hasSuppressions, onSuppressionClick }) => {
   const utilities = [];
+  const [colorMode, setMode] = useState(getColorMode);
+
+  // Light/dark switch; the choice is remembered (utils/theme.js).
+  const toggleColorMode = () => {
+    const next = colorMode === 'dark' ? 'light' : 'dark';
+    setColorMode(next);
+    setMode(next);
+  };
+  utilities.push({
+    type: 'button',
+    text: colorMode === 'dark' ? 'Light mode' : 'Dark mode',
+    ariaLabel: colorMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode',
+    iconName: 'light-dark',
+    onClick: toggleColorMode
+  });
   
   // Handle account switching
   const handleUtilityClick = (event) => {

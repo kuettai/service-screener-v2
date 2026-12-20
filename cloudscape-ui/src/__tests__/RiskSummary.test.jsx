@@ -16,7 +16,7 @@ describe('RiskSummary', () => {
       'Risk Posture',
       'Regions by Risk',
       'Service Risk Matrix',
-      'Top Findings by Impact',
+      'Top Failed Checks by Impact',
       'Recommended Actions',
       'Compliance Attention',
       'Cost Savings Available'
@@ -85,6 +85,6 @@ describe('RiskSummary', () => {
   it('handles a report with no findings', () => {
     const { container } = draw({ __metadata: {} });
 
-    expect(container.textContent).toContain('No findings');
+    expect(container.textContent).toContain('No failed checks');
   });
 });
