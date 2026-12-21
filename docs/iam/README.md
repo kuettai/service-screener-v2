@@ -34,7 +34,7 @@ At scan start, Service Screener checks the identity it runs as. It warns if that
 
 ## Why CloudFormation Permissions Are Required
 
-Service Screener creates one empty CloudFormation stack during each run. The stack is an audit trail of every Service Screener run in the account. Many runs are done by AWS Partners assessing a customer's account, so the customer can see who ran it and when. This stack:
+Service Screener creates one empty CloudFormation stack during each run (one per account in a cross-account scan). The stack is an audit trail of every Service Screener run in the account. Many runs are done by AWS Partners assessing a customer's account, so the customer can see who ran it and when. This stack:
 
 - **Contains no actual resources** - It's an empty "marker" stack that incurs no cost
 - **Provides audit trail** - The CloudTrail `CreateStack` event and the `ssv2-` stack show who ran Service Screener in the account, and when

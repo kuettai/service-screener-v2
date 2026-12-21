@@ -29,11 +29,13 @@ This version of Service Screener may not compatible with the Greater China regio
 
 ## Trust and safety
 - **Read-only checks.** The scan reads your settings through `describe`, `get` and `list` API calls. It does not change, create or delete your resources. The permissions are in [Prerequisites](#prerequisites) and [docs/iam/README.md](docs/iam/README.md).
-- **One write: an audit marker stack.** Each run creates one empty CloudFormation stack named `ssv2-<12 hex characters>`, in the first region you scan (`us-east-1` for `--regions ALL`). It holds no resources and costs nothing. It is an audit trail of every Service Screener run in the account. Many runs are done by AWS Partners assessing a customer's account, so the customer can see who ran it and when: the CloudTrail `CreateStack` event and the `ssv2-` stack show it. The scan leaves the stack in place. This is the only write the scan makes, and it is required: without `cloudformation:CreateStack` the scan stops. You may delete old `ssv2-` stacks; their CloudTrail events stay. More: [why CloudFormation permissions are required](docs/iam/README.md#why-cloudformation-permissions-are-required).
-- **Opt-in write.** [`--others` with `WA`](#well-architected-tool-integration) creates a workload and milestone in the Well-Architected Tool. It runs only when you pass it.
+- **One write: an audit marker stack.** Each run creates one empty CloudFormation stack named `ssv2-<12 hex characters>` (one per account in a cross-account scan), in the first region you scan (`us-east-1` for `--regions ALL`). It holds no resources and costs nothing. It is an audit trail of every Service Screener run in the account. Many runs are done by AWS Partners assessing a customer's account, so the customer can see who ran it and when: the CloudTrail `CreateStack` event and the `ssv2-` stack show it. The scan leaves the stack in place. This is the only write the scan makes, and it is required: without `cloudformation:CreateStack` the scan stops. You may delete old `ssv2-` stacks; their CloudTrail events stay. More: [why CloudFormation permissions are required](docs/iam/README.md#why-cloudformation-permissions-are-required).
+- **Opt-in write.** [`--others` with `WA`](#well-architected-tool-integration) creates a workload and milestone in the Well-Architected Tool and fills in its answers. It runs only when you pass it.
 - **Your data stays local.** Results are written to files in CloudShell (`output.zip`, `api-raw.json`, `api-full.json`). The scan does not upload them. You download the report yourself. (The optional [scheduler](usecases/scheduler/README.md) stores results in an S3 bucket in your own account.)
-- **What goes out.** The scan fetches public AWS blog RSS feeds (`aws.amazon.com/blogs/.../feed/`) for the report's best-practice and security-insight content. No account data is sent. Add `--disable-content-enrichment 1` to skip it, for offline or no-egress scans.
-- **Cost.** The scan calls Cost Explorer (for the Cost Optimization Hub page and an RDS check), and Cost Explorer bills each request. See [docs/COST.md](docs/COST.md).
+- **What goes out.** Besides AWS API calls, the scan makes plain HTTPS GET requests to two public sources. No account data is sent to either.
+  - Public AWS RSS feeds (`aws.amazon.com/blogs/.../feed/` and the What's New feed) for the report's best-practice and security-insight content. Add `--disable-content-enrichment 1` to skip them, for offline or no-egress scans.
+  - The EC2 scan reads `endoflife.date/api/mssqlserver.json` and `endoflife.date/api/windows-server.json` for SQL Server and Windows Server end-of-life dates. If they cannot be reached, it uses built-in dates.
+- **Cost.** Some checks (EC2, RDS, IAM) and the Cost Optimization Hub page call Cost Explorer, and Cost Explorer bills its API requests. See [docs/COST.md](docs/COST.md).
 - **Tested before each change.** Pull requests run pytest, Bandit (security lint), the framework and reporter validators, and an end-to-end scan on the local AWS Emulator, with no AWS account. `scripts/local-gate.sh` runs the same checks locally ([how](docs/dev-agents.md#local-gate-all-pr-checks-in-one-run)).
 - **Keep the report private.** ***Important note***: *The generated report has to be hosted locally and MUST NOT be internet accessible*
 - **Report a security issue** through [SECURITY.md](SECURITY.md), not a public issue.
@@ -86,7 +88,7 @@ Running this tool is free as it is covered under the AWS Free Tier. If you have 
    - AWSCloudShellFullAccess
    - cloudformation:CreateStack and cloudformation:DeleteStack
 
-Each run creates and deletes an empty CloudFormation stack as an audit marker ([why](docs/iam/README.md#why-cloudformation-permissions-are-required)).
+Each run creates an empty CloudFormation stack as an audit trail and leaves it in place ([why](docs/iam/README.md#why-cloudformation-permissions-are-required)).
 
 ## Installing service-screener V2
 [Log in to your AWS account](https://docs.aws.amazon.com/cloudshell/latest/userguide/getting-started.html#start-session) with the IAM User above, launch [AWS CloudShell](https://docs.aws.amazon.com/cloudshell/latest/userguide/getting-started.html#launch-region-shell) in any region, and run:
