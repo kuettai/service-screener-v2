@@ -37,7 +37,7 @@ The [README](../README.md#installing-service-screener-v2) installs with one scri
 
 5. (Recommended for large accounts or long scans) Export static credentials once before the scan. See [CredentialRetrievalError](#credentialretrievalerror-during-a-long-scan) below.
 
-The `screener` alias lasts for this shell only. In a new shell, run `source /tmp/bin/activate` and set the alias again from `/tmp/service-screener-v2`.
+The `screener` alias lasts for this shell only. In a new shell, run `source /tmp/bin/activate` and set the alias again from `/tmp/service-screener-v2`. With this manual install the report is `/tmp/service-screener-v2/output.zip`; the scan prints the path at the end.
 
 ## Troubleshooting
 

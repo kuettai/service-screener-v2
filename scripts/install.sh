@@ -213,7 +213,7 @@ try_prebuilt_ui() {
   fi
   # The default URL is HTTPS; keep it so through GitHub's redirect to its asset host.
   local -a proto=()
-  if [[ "$base" == https://* ]]; then proto=(--proto =https --proto-redir =https); fi
+  if [[ "$base" == https://* ]]; then proto=(--proto "=https" --proto-redir "=https"); fi
   echo "Looking for a prebuilt UI at $base/$UI_ASSET"
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "+ curl -fsSL -o <temp>/$UI_ASSET $base/$UI_ASSET"
@@ -223,8 +223,8 @@ try_prebuilt_ui() {
   fi
   command -v curl >/dev/null || { echo "curl not found."; return 1; }
   UI_TMP="$(mktemp -d)"
-  if ! curl -fsSL "${proto[@]}" --retry 2 --connect-timeout 15 -o "$UI_TMP/$UI_ASSET" "$base/$UI_ASSET" \
-     || ! curl -fsSL "${proto[@]}" --retry 2 --connect-timeout 15 -o "$UI_TMP/$UI_ASSET.sha256" "$base/$UI_ASSET.sha256"; then
+  if ! curl -fsSL "${proto[@]}" --retry 2 --connect-timeout 15 --max-time 300 -o "$UI_TMP/$UI_ASSET" "$base/$UI_ASSET" \
+     || ! curl -fsSL "${proto[@]}" --retry 2 --connect-timeout 15 --max-time 300 -o "$UI_TMP/$UI_ASSET.sha256" "$base/$UI_ASSET.sha256"; then
     echo "No prebuilt UI there (no release asset, or GitHub is unreachable)."
     return 1
   fi
