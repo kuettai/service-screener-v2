@@ -47,14 +47,20 @@ def call(client, api, **kwargs):
     """client.<api>(**kwargs), sent at most once per account in this process.
 
     A ClientError is kept too and raised again, so a denied query is not
-    retried in every region.
+    retried in every region. A transient error (throttling, 5xx) is raised
+    but not kept, so the next region asks again, as each region did before.
     """
+    # Lazy: services.Evaluator imports the custom pages, which import this module.
+    from services.Evaluator import _isTransient
     key = (_account(), api, json.dumps(kwargs, sort_keys=True, default=str))
     with _lock:
         if key not in _cache:
             try:
                 _cache[key] = (True, getattr(client, api)(**kwargs))
             except botocore.exceptions.ClientError as e:
+                # LimitExceededException is Cost Explorer's rate-limit error.
+                if _isTransient(e) or e.response.get('Error', {}).get('Code') == 'LimitExceededException':
+                    raise
                 # Keep only the response: a kept exception holds its traceback,
                 # whose frames hold the calling Service, and Service.__del__
                 # (which fills the charts) would then never run in time.

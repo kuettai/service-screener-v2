@@ -235,10 +235,51 @@ def test_skip_flag_sends_no_call():
         rds(r, ce).setRDSChartData()
     i = iam(ce)
     i._checkCostAllocationTagsNotActivated()
-    assert 'costAllocationTagsNotActivated' not in i.results
-    coh(ce).build()
+    # Skipped checks say so instead of passing, failing or vanishing.
+    assert i.results['costAllocationTagsNotActivated'] == [0, 'Not evaluated (--skip-cost-explorer 1)']
+    from services.ec2.drivers.Ec2CostExplorerRecs import Ec2CostExplorerRecs
+    recs = Ec2CostExplorerRecs(ce)
+    recs._checkRIRecommendations()
+    recs._checkSPRecommendations()
+    assert recs.results['CEReservedInstance'][0] == 0
+    assert recs.results['CESavingsPlans'][0] == 0
+    page = coh(ce)
+    page.build()
+    assert any('--skip-cost-explorer' in m for m in page.error_messages)
     assert sum(ce.calls.values()) == 0
     assert 'skipped' in CostExplorer.startLine(['ec2'], True)
+
+
+def test_throttled_query_is_asked_again_in_the_next_region():
+    """A throttle in the first region must not empty every later region's chart."""
+    for code in ('ThrottlingException', 'LimitExceededException'):
+        CostExplorer.reset()
+        err = botocore.exceptions.ClientError({'Error': {'Code': code, 'Message': 'Rate exceeded'}}, 'GetCostAndUsage')
+        ce = StubCE(error=err)
+        assert ec2(REGIONS[0], ce).getChartGenCost() is None
+        ce.error = None
+        assert ec2(REGIONS[1], ce).getChartGenCost() == {'[PREV GEN] m4': 10.5}
+        assert ce.calls['get_cost_and_usage'] == 2
+
+
+def test_rds_each_region_reads_only_its_own_rows():
+    """Region-distinct amounts: the account-wide query must split per region
+    exactly as the old region-filtered query did."""
+    amounts = {r: 100.0 + i for i, r in enumerate(REGIONS)}
+
+    class RegionCE(StubCE):
+        def get_cost_and_usage(self, **kw):
+            self._hit('get_cost_and_usage')
+            return {'ResultsByTime': [{'TimePeriod': {'Start': 's'}, 'Groups': [
+                {'Keys': ['db.r5.large', r], 'Metrics': {'UnblendedCost': {'Amount': str(a)}}}
+                for r, a in amounts.items()]}]}
+
+    ce = RegionCE()
+    for r in REGIONS:
+        s = rds(r, ce)
+        s.setRDSChartData()
+        assert s.charts['RDS Price per Instance Type'] == {'db.r5.large': amounts[r]}
+    assert ce.calls['get_cost_and_usage'] == RDS_PER_RUN
 
 
 def test_no_line_when_no_cost_explorer_service():

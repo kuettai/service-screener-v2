@@ -2,7 +2,9 @@
 
 Service Screener only reads your account. Almost every read is free. The one
 exception is the **Cost Explorer API: USD 0.01 per request**
-([pricing](https://aws.amazon.com/aws-cost-management/pricing/)). Cost
+([pricing](https://aws.amazon.com/aws-cost-management/pricing/); the
+[Cost Explorer guide](https://docs.aws.amazon.com/cost-management/latest/userguide/ce-what-is.html)
+says "Each paginated API request incurs a charge of $0.01"). Cost
 Optimization Hub and Compute Optimizer, which the scan also reads, are free.
 
 At the start of each account the scan prints how many Cost Explorer requests it
@@ -37,9 +39,13 @@ screener --regions ap-southeast-1 --skip-cost-explorer 1
 ```
 
 This sends no Cost Explorer request. The scan then has no EC2 or RDS cost
-charts, no `CEReservedInstance`, `CESavingsPlans` or
-`costAllocationTagsNotActivated` result, and no rightsizing rows on the COH
-page. Cost Optimization Hub recommendations stay.
+charts and no rightsizing rows on the COH page. `CEReservedInstance`,
+`CESavingsPlans` and `costAllocationTagsNotActivated` show
+"Not evaluated (--skip-cost-explorer 1)" rather than a pass or a fail. Cost
+Optimization Hub recommendations stay.
+
+A throttled request (worst case) is asked again in the next region, so a
+throttled scan can send more than 9 requests. A denied request is not asked again.
 
 `--disable-custom-pages 1` turns off the COH page (and the TA, Findings and
 Modernize pages), so it drops only the rightsizing request.

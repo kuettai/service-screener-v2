@@ -1571,7 +1571,10 @@ class COH(CustomObject):
                 return True
         
         if not CostExplorer.enabled():
-            _pr("Cost Explorer rightsizing skipped (--skip-cost-explorer)")
+            msg = "Cost Explorer rightsizing not collected (--skip-cost-explorer 1)"
+            _pr(msg)
+            # Kept in the page data, so 'no rightsizing rows' is not read as 'no savings'.
+            self.error_messages.append(msg)
             return True
 
         # Collect fresh data

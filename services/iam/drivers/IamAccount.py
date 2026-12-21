@@ -2650,6 +2650,7 @@ class IamAccount(IamCommon):
         the payer (management) account; member accounts are not evaluable."""
         key = 'costAllocationTagsNotActivated'
         if not CostExplorer.enabled():
+            self.results[key] = [0, 'Not evaluated (--skip-cost-explorer 1)']
             return
         if self._orgUnknown(key):
             return

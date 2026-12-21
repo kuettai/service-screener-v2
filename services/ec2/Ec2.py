@@ -896,7 +896,8 @@ class Ec2(Service):
         
         #EC2 Cost Explorer checks
         hasRunRISP = Config.get(acctKey('EC2_HasRunRISP'), False)
-        if hasRunRISP == False and CostExplorer.enabled():
+        if hasRunRISP == False:
+            # With --skip-cost-explorer the checks send nothing and say "Not evaluated".
             _pi('Cost Explorer Recommendations')
             obj = Ec2CostExplorerRecs(self.ceClient)
             obj.run(self.__class__)
