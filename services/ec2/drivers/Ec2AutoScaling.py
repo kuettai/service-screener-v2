@@ -157,7 +157,16 @@ class Ec2AutoScaling(Evaluator):
             if not templateId:
                 return
             
-            templateResult = self._launchTemplateVersions(templateId, tempalteVersion)
+            try:
+                templateResult = self._launchTemplateVersions(templateId, tempalteVersion)
+            except botocore.exceptions.ClientError as e:
+                # A launch template (or version) can be deleted while an ASG still
+                # uses it, the same as a target group (aws-samples#212). The ASG
+                # then cannot launch, so report it like a deleted AMI.
+                if not e.response['Error']['Code'].startswith('InvalidLaunchTemplate'):
+                    raise
+                self.results['ASGAMIExist'] = [-1, 'Launch template not found: {} ({})'.format(templateId, tempalteVersion)]
+                return
             
             for version in templateResult.get('LaunchTemplateVersions', []):
                 data = version.get('LaunchTemplateData') or {}

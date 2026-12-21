@@ -105,6 +105,25 @@ def test_asg_missing_fields_do_not_fail_checks():
         assert runSingleCheck(d, m) == 'OK', m
 
 
+def test_deleted_launch_template_is_a_finding_not_an_error():
+    asg = {'AutoScalingGroupName': 'web',
+           'MixedInstancesPolicy': {'LaunchTemplate': {'LaunchTemplateSpecification': {
+               'LaunchTemplateId': 'lt-0123456789abcdef0', 'Version': '$Latest'}}}}
+    ec2 = _client('ec2')
+    d = Ec2AutoScaling(asg, _client('autoscaling'), _client('elbv2'), _client('elb'), ec2)
+    with Stubber(ec2) as st:
+        st.add_client_error('describe_launch_template_versions', 'InvalidLaunchTemplateId.NotFound', 'gone')
+        assert runSingleCheck(d, '_checkAMIExist') == 'OK'
+    assert d.results['ASGAMIExist'] == [-1, 'Launch template not found: lt-0123456789abcdef0 ($Latest)']
+
+    Config.set('__sharedMemo', None)
+    d = Ec2AutoScaling(asg, _client('autoscaling'), _client('elbv2'), _client('elb'), ec2)
+    with Stubber(ec2) as st:
+        st.add_client_error('describe_launch_template_versions', 'UnauthorizedOperation', 'no')
+        with pytest.raises(botocore.exceptions.ClientError):
+            d._checkAMIExist()
+
+
 # ------------------------------------------------------------ aws-samples#218
 def _mysql(params):
     d = RdsMysql.__new__(RdsMysql)
