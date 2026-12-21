@@ -10,6 +10,7 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Added
 
+- **Cost Explorer spend is smaller, shown and can be turned off.** Cost Explorer bills USD 0.01 per request. A default scan now sends 9 per account whatever the number of regions (was 5 per region plus 5; 20 for 3 regions, 90 for 17). EC2 and RDS send their cost-chart queries once per account instead of once per region, a denied query is not retried in every region, and the COH page no longer sends a Savings Plans request whose answer it never read (Cost Optimization Hub, free, lists them). The scan prints the expected count and price at the start of each account, and `--skip-cost-explorer 1` sends none. See `docs/COST.md`.
 - `api-full.json`: each `framework_<NAME>` has a new `controls` list with the control id, title (SOC2, WAFS2027, IRDAI; WAFS with WA Tool access), status, mapped `{service, check, status}` and references as `{title, url}`. It replaces the old `details` HTML rows (see Changed). Shape in `docs/dev-agents.md`.
 
 ### Changed
