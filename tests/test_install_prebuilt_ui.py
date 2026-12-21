@@ -189,3 +189,55 @@ def test_build_ui_forces_the_local_build(clone):
     assert proc.returncode == 0, proc.stdout + proc.stderr
     assert 'Looking for a prebuilt UI' not in proc.stdout
     assert 'npm run build' in _npm_calls(clone)
+
+
+def _signed_asset(c, tmp_path, build):
+    """Pack tmp_path/evil/dist (made by `build`) as the asset with a correct sha256."""
+    import hashlib
+    evil = tmp_path / 'evil'
+    (evil / 'dist').mkdir(parents=True)
+    (evil / 'dist' / 'index.html').write_text(BUILT_HTML)
+    build(evil / 'dist')
+    c['assets'].mkdir()
+    subprocess.run(['tar', '-C', str(evil), '-czf', str(c['assets'] / ASSET), 'dist'], check=True)
+    digest = hashlib.sha256((c['assets'] / ASSET).read_bytes()).hexdigest()
+    (c['assets'] / f'{ASSET}.sha256').write_text(f'{digest}  {ASSET}\n')
+
+
+@pytest.mark.parametrize('make', [
+    lambda d: os.symlink('/etc/passwd', d / 'link'),
+    lambda d: os.mkfifo(d / 'pipe'),
+], ids=['symlink', 'fifo'])
+def test_asset_with_links_or_special_files_is_not_used(clone, tmp_path, make):
+    _signed_asset(clone, tmp_path, make)
+    proc = _install(clone)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert 'files outside dist/ or links' in proc.stdout
+    assert 'npm run build' in _npm_calls(clone)
+
+
+@pytest.mark.parametrize('origin, slug', [
+    ('https://github.com/aws-samples/service-screener-v2.git', 'aws-samples/service-screener-v2'),
+    ('https://github.com/kuettai/service-screener-v2', 'kuettai/service-screener-v2'),
+    ('https://github.com/kuettai/service-screener-v2/', 'kuettai/service-screener-v2'),
+    ('git@github.com:kuettai/service-screener-v2.git', 'kuettai/service-screener-v2'),
+    ('ssh://git@github.com/kuettai/service-screener-v2.git', 'kuettai/service-screener-v2'),
+    ('https://user@github.com/kuettai/service-screener-v2.git', 'kuettai/service-screener-v2'),
+    ('https://gitlab.example.com/team/service-screener-v2.git', None),
+    ('https://github.com.evil.example/x/service-screener-v2.git', None),
+])
+def test_release_url_follows_the_clone_origin(clone, origin, slug):
+    # Offline: a curl stub that fails like a 404, so the run falls back to the build.
+    (clone['fakebin'] / 'curl').write_text('#!/bin/sh\nexit 22\n')
+    (clone['fakebin'] / 'curl').chmod(0o755)
+    subprocess.run(['git', 'init', '-q', str(clone['repo'])], check=True)
+    subprocess.run(['git', '-C', str(clone['repo']), 'remote', 'add', 'origin', origin], check=True)
+    proc = subprocess.run(['bash', str(clone['repo'] / 'scripts' / 'install.sh'), '--venv', str(clone['venv'])],
+                          capture_output=True, text=True, env=_env(clone), timeout=60)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    if slug:
+        assert f'https://github.com/{slug}/releases/latest/download/{ASSET}' in proc.stdout
+    else:
+        assert 'origin is not on GitHub' in proc.stdout
+        assert 'Looking for a prebuilt UI' not in proc.stdout
+    assert 'npm run build' in _npm_calls(clone)

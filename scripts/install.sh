@@ -183,14 +183,21 @@ sha256_of() {
   "$VENV/bin/python" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
 }
 
-# The latest release of the GitHub repo this clone came from.
+# The latest release of the GitHub repo this clone came from. Prints nothing
+# when origin is not on GitHub, so the UI is built here rather than taken from
+# another repo. A copy with no git origin (a source zip) uses aws-samples.
 default_release_url() {
   local url slug=aws-samples/service-screener-v2
   url="$(git -C "$REPO" remote get-url origin 2>/dev/null || true)"
-  url="${url#https://github.com/}"
-  url="${url#git@github.com:}"
-  url="${url%.git}"
-  if [[ "$url" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then slug="$url"; fi
+  if [ -n "$url" ]; then
+    url="${url%/}"
+    url="${url%.git}"
+    if [[ "$url" =~ ^(https://([^/@]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]+/[A-Za-z0-9._-]+)$ ]]; then
+      slug="${BASH_REMATCH[3]}"
+    else
+      return 0
+    fi
+  fi
   echo "https://github.com/$slug/releases/latest/download"
 }
 
@@ -200,6 +207,13 @@ try_prebuilt_ui() {
   local base want got built local_hash="$1"
   base="${UI_RELEASE_URL:-$(default_release_url)}"
   base="${base%/}"
+  if [ -z "$base" ]; then
+    echo "This clone's origin is not on GitHub, so there is no release UI to use."
+    return 1
+  fi
+  # The default URL is HTTPS; keep it so through GitHub's redirect to its asset host.
+  local -a proto=()
+  if [[ "$base" == https://* ]]; then proto=(--proto =https --proto-redir =https); fi
   echo "Looking for a prebuilt UI at $base/$UI_ASSET"
   if [ "$DRY_RUN" -eq 1 ]; then
     echo "+ curl -fsSL -o <temp>/$UI_ASSET $base/$UI_ASSET"
@@ -209,9 +223,9 @@ try_prebuilt_ui() {
   fi
   command -v curl >/dev/null || { echo "curl not found."; return 1; }
   UI_TMP="$(mktemp -d)"
-  if ! curl -fsSL --retry 2 --connect-timeout 15 -o "$UI_TMP/$UI_ASSET" "$base/$UI_ASSET" \
-     || ! curl -fsSL --retry 2 --connect-timeout 15 -o "$UI_TMP/$UI_ASSET.sha256" "$base/$UI_ASSET.sha256"; then
-    echo "No prebuilt UI there (the release may not have one)."
+  if ! curl -fsSL "${proto[@]}" --retry 2 --connect-timeout 15 -o "$UI_TMP/$UI_ASSET" "$base/$UI_ASSET" \
+     || ! curl -fsSL "${proto[@]}" --retry 2 --connect-timeout 15 -o "$UI_TMP/$UI_ASSET.sha256" "$base/$UI_ASSET.sha256"; then
+    echo "No prebuilt UI there (no release asset, or GitHub is unreachable)."
     return 1
   fi
   read -r want _ < "$UI_TMP/$UI_ASSET.sha256" || true
@@ -220,13 +234,14 @@ try_prebuilt_ui() {
     echo "WARNING: $UI_ASSET does not match its sha256 (got $got). Not using it."
     return 1
   fi
-  # Only plain files and folders under dist/: no absolute paths, '..' or links.
+  # Only plain files and folders under dist/: no absolute paths, '..', links,
+  # devices or pipes.
   local names long
   names="$(tar -tzf "$UI_TMP/$UI_ASSET")" && long="$(tar -tvzf "$UI_TMP/$UI_ASSET")" \
     || { echo "WARNING: could not read $UI_ASSET."; return 1; }
   if grep -qvE '^dist(/[A-Za-z0-9._-]+)*/?$' <<<"$names" \
      || grep -qE '(^|/)\.\.(/|$)' <<<"$names" \
-     || grep -qE '^[lh]' <<<"$long"; then
+     || grep -qvE '^[-d]' <<<"$long"; then
     echo "WARNING: $UI_ASSET has files outside dist/ or links. Not using it."
     return 1
   fi
@@ -243,7 +258,7 @@ try_prebuilt_ui() {
     return 1
   fi
   rm -rf "$UI_DIR/dist"
-  mv "$UI_TMP/x/dist" "$UI_DIR/dist"
+  mv "$UI_TMP/x/dist" "$UI_DIR/dist" || { echo "WARNING: could not move the prebuilt UI into $UI_DIR."; return 1; }
   echo "Using the prebuilt UI (sha256 $got). Node.js is not needed."
 }
 
