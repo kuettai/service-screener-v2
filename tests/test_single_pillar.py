@@ -29,8 +29,8 @@ def test_two_or_more_letters_are_rejected(value):
     assert 'exactly one letter' in message
 
 
-@pytest.mark.parametrize('value', ['', 'X', '1'])
-def test_empty_or_unknown_letter_is_rejected(value):
+@pytest.mark.parametrize('value', ['', 'X', '1', ' ', 's', 'r', 't', None, 1])
+def test_empty_unknown_or_lower_case_is_rejected(value):
     ok, _ = validate_reporter.is_valid_category(value)
     assert not ok
 
@@ -47,7 +47,9 @@ def test_structure_check_names_the_rule_with_multi_letter_category():
 
 def test_every_shipped_rule_has_one_pillar():
     bad = []
-    for path in glob.glob(os.path.join(REPO, 'services', '*', '*.reporter.json')):
+    paths = glob.glob(os.path.join(REPO, 'services', '**', '*.reporter.json'), recursive=True)
+    assert len(paths) > 50
+    for path in paths:
         with open(path, encoding='utf-8') as f:
             for name, check in json.load(f).items():
                 if isinstance(check, dict) and 'category' in check:

@@ -19,8 +19,8 @@ def is_valid_category(category_str):
         return False, ("Category must be exactly one letter (one pillar per rule), "
                        "one of S,R,O,P,C,T.")
 
-    if category_str.upper() not in valid_chars:
-        return False, f"Category contains invalid characters. Only S,R,O,P,C,T are allowed."
+    if category_str not in valid_chars:
+        return False, "Category must be one upper-case letter: S,R,O,P,C,T."
 
     return True, "Valid category"
 
