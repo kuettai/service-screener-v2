@@ -156,6 +156,10 @@ def test_cache_from_fork_none_when_no_results(cache):
     (fork / 'ec2.json').write_text('{bad')
     (fork / 'ec2.stat.json').write_text('{}')
     assert mgr._load_from_fork() is None
+    # Not service results either: main counted these, so has_cache was True.
+    (fork / 'api.json').write_text('{}')
+    (fork / 'CustomPage.TA.s3.json').write_text('{}')
+    assert mgr._load_from_fork() is None
 
 
 def test_requirements_pin_mcp_below_2():
