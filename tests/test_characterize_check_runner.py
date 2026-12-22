@@ -196,6 +196,38 @@ def test_client_error_propagates_and_state_is_restored(monkeypatch):
     assert (_C.FORK_DIR, _C.API_JSON, Checkpoint.CHECKPOINT_DIR, Checkpoint.MANIFEST_PATH) == before
 
 
+def test_unknown_check_sets_no_rules_and_gives_empty_results(monkeypatch):
+    calls = _install(monkeypatch, 'zzstub', _resp())
+    res = _run('zzstub', check='NoSuchKey')
+    assert not any(c[0] == 'setRules' for c in calls)
+    assert res.results == {'Bucket::a': {}, 'Bucket::b': {}}
+
+
+def test_method_name_match_is_case_insensitive(monkeypatch):
+    calls = _install(monkeypatch, 'zzstub', _resp())
+    _run('zzstub', check='fOO')
+    assert ('setRules', 'fOO') in calls
+
+
+def test_unknown_service_raises_module_not_found():
+    with pytest.raises(ModuleNotFoundError):
+        _run('nosuchservicezz')
+
+
+def test_service_constructor_error_propagates(monkeypatch):
+    _install(monkeypatch, 'zzstub', {})
+    mod = sys.modules['services.zzstub.Zzstub']
+
+    class Broken(mod.Zzstub):
+        def __init__(self, region):
+            raise RuntimeError('ctor')
+
+    Broken.__module__ = mod.__name__
+    monkeypatch.setattr(mod, 'Zzstub', Broken)
+    with pytest.raises(RuntimeError, match='ctor'):
+        _run('zzstub')
+
+
 def test_check_runner_uses_the_full_scan_setup(monkeypatch):
     # PR 5: CheckRunner builds the service with Screener.prepareServiceRegion,
     # the same step Screener.scanByService runs per region.
