@@ -11,7 +11,7 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 ### Added
 
 - `PBMY` framework (opt-in, `--frameworks PBMY`): an AI-driven attack defence playbook view for Malaysia. 69 steps; 56 map to existing checks, and process or people steps are manual evidence rows. No new checks and no new AWS calls.
-- `framework_PBMY.kpi` in `api-full.json`, shown as "Key metrics" on the PBMY page of the Cloudscape report: open high severity findings, failed controls with a high finding, and IAM users with unused access keys, unused roles and unused console passwords, all counted from this report's findings. Open exposure findings show "Not evaluated" until a check reads them.
+- `framework_PBMY.kpi` in `api-full.json`, shown as "Key metrics" on the PBMY page of the Cloudscape report: open high severity findings, failed controls with a high finding, and IAM users with unused access keys, unused roles and unused console passwords, all counted from this report's findings. Open critical exposure findings show "Not evaluated" and point to `shubOpenCriticalExposures`, which holds that count per Region.
 - Security Hub: `shubOpenCriticalExposures` (S, H) counts open (New or In Progress) critical and high exposure findings in the new AWS Security Hub with `GetFindingStatisticsV2`. It reads counts per severity only. Regions without the new Security Hub or its Essentials plan report INFO.
 - Security Hub: `shubNotCentrallyConfigured` (S, M) flags a Security Hub CSPM delegated administrator whose organization uses local configuration, or central configuration with no configuration policy applied. Declarative policies (central configuration DISABLED), linked Regions and non-administrator accounts report INFO.
 

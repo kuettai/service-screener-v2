@@ -40,9 +40,10 @@ class PBMY(Framework):
             else:
                 out.append(self._kpi(kid, label, None, 'IAM was not scanned.'))
 
-        # shortcut: no check reads open exposure findings yet; light this up when one ships.
+        # shortcut: securityhub.shubOpenCriticalExposures holds the count only in its
+        # message, per Region; count it here once the check records a number.
         out.append(self._kpi('openExposureFindings', 'Open critical exposure findings', None,
-                             'Needs a check this version does not have.'))
+                             'Not counted here yet: see the Security Hub check shubOpenCriticalExposures.'))
         return out
 
     @staticmethod

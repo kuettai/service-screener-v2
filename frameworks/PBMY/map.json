@@ -136,7 +136,8 @@
             ],
             "6 VPC public access blocked": [],
             "7 No open critical exposure findings": [
-                "securityhub.securityHubV2NotEnabled"
+                "securityhub.securityHubV2NotEnabled",
+                "securityhub.shubOpenCriticalExposures"
             ],
             "8a Vulnerability scanning on everywhere": [
                 "inspector.inspectorNotEnabled",
