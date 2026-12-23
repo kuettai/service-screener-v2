@@ -48,8 +48,21 @@ SCANS = (
 THROTTLE_CODES = ('ThrottlingException', 'Throttling', 'TooManyRequestsException',
                   'RequestLimitExceeded')
 
+# Persistence / backdoor write events added to the privilege-escalation list
+# (not in Prowler's list): a new IAM user, a public Lambda function URL, an
+# EventBridge rule and target that run attacker code, and IMDS options changed
+# back to allow IMDSv1. They are write events, so the 'write' scan sees them.
+# They join the privilege-escalation list instead of a second detector, so one
+# identity is reported once. The list grows from 51 to 56 names, so an identity
+# now needs 12 distinct listed actions (12/56 > 0.2) instead of 11.
+PERSISTENCE_ACTIONS = [
+    "CreateUser", "CreateFunctionUrlConfig", "PutRule", "PutTargets",
+    "ModifyInstanceMetadataOptions",
+]
+
 # Prowler default action lists, kept verbatim (including its duplicates) so the
-# threshold denominator matches Prowler.
+# threshold denominator matches Prowler (privilege escalation adds
+# PERSISTENCE_ACTIONS above).
 PRIVILEGE_ESCALATION_ACTIONS = [
     "AddPermission", "AddRoleToInstanceProfile", "AddUserToGroup", "AssociateAccessPolicy",
     "AssumeRole", "AttachGroupPolicy", "AttachRolePolicy", "AttachUserPolicy",
@@ -65,7 +78,7 @@ PRIVILEGE_ESCALATION_ACTIONS = [
     "RunInstances", "SetDefaultPolicyVersion", "UpdateAccessKey", "UpdateAssumeRolePolicy",
     "UpdateDevEndpoint", "UpdateEventSourceMapping", "UpdateFunctionCode", "UpdateJob",
     "UpdateLoginProfile",
-]
+] + PERSISTENCE_ACTIONS
 
 ENUMERATION_ACTIONS = [
     "CreateIndex", "DescribeAccessEntry", "DescribeAccountAttributes",

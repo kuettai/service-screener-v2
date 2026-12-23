@@ -77,14 +77,28 @@ LLM = threat.LLM_JACKING_ACTIONS
 
 
 def test_privilege_escalation_flagged_from_write_scan():
-    events = [ev(i, n) for i, n in enumerate(PRIVESC[:11])]   # 11/51 = 0.22 > 0.2
+    events = [ev(i, n) for i, n in enumerate(PRIVESC[:12])]   # 12/56 = 0.214 > 0.2
     r = evaluate({'write': [events]}, 'privesc')
     assert r[0] == -1 and 'mallory' in r[1]
 
 
 def test_privilege_escalation_below_threshold_passes():
-    events = [ev(i, n) for i, n in enumerate(PRIVESC[:10])]   # 10/51 = 0.196
+    events = [ev(i, n) for i, n in enumerate(PRIVESC[:11])]   # 11/56 = 0.196
     assert evaluate({'write': [events]}, 'privesc')[0] == 1
+
+
+def test_persistence_events_count_toward_privilege_escalation():
+    assert len(PRIVESC) == 56
+    for name in ('CreateUser', 'CreateFunctionUrlConfig', 'PutRule', 'PutTargets',
+                 'ModifyInstanceMetadataOptions'):
+        assert name in PRIVESC and name not in threat.ENUMERATION_ACTIONS
+    # 7 Prowler actions + the 5 persistence events = 12/56 > 0.2: flagged once.
+    names = PRIVESC[:7] + threat.PERSISTENCE_ACTIONS
+    events = [ev(i, n) for i, n in enumerate(names)]
+    r = evaluate({'write': [events]}, 'privesc')
+    assert r[0] == -1 and r[1].startswith('1 identity(ies) flagged') and '12 of 56' in r[1]
+    # The persistence events alone are not an enumeration finding.
+    assert evaluate({'all': [events]}, 'enumeration')[0] == 1
 
 
 def test_enumeration_flagged_and_clean():
@@ -150,7 +164,7 @@ def test_lookup_events_request_shape():
 
 
 def test_driver_wires_three_checks_to_one_sample():
-    client = FakeLookup({'write': [[ev(i, n) for i, n in enumerate(PRIVESC[:11])]]})
+    client = FakeLookup({'write': [[ev(i, n) for i, n in enumerate(PRIVESC[:12])]]})
     d = CloudtrailAccount(MagicMock(), 1, lookupClient=client)
     d._checkThreatPrivilegeEscalation()
     d._checkThreatEnumeration()
