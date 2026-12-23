@@ -467,7 +467,7 @@
 	},
 	"cloudtrailThreatPrivilegeEscalation": {
 		"category": "S",
-		"^description": "In {$COUNT} region(s) the CloudTrail event sample of the last 24 hours shows an identity calling more than 20% of a list of privilege-escalation and persistence actions (Attach*Policy, PassRole, CreateAccessKey, UpdateAssumeRolePolicy, plus backdoor steps such as CreateUser, CreateFunctionUrlConfig, EventBridge PutRule/PutTargets and ModifyInstanceMetadataOptions, and others). This pattern matches known AWS privilege-escalation and persistence techniques. Investigate the identity; if it is not expected, disable its credentials. The check reads a capped sample of recent events (event name and identity only); the scanning identity is skipped.",
+		"^description": "In {$COUNT} region(s) the CloudTrail event sample of the last 24 hours shows an identity calling 11 or more different actions from a list of 56 privilege-escalation and persistence actions (Attach*Policy, PassRole, CreateAccessKey, UpdateAssumeRolePolicy, plus backdoor steps such as CreateUser, CreateFunctionUrlConfig, EventBridge PutRule/PutTargets and ModifyInstanceMetadataOptions, and others). This pattern matches known AWS privilege-escalation and persistence techniques, but admins, deployment pipelines and hardening work (for example ModifyInstanceMetadataOptions to require IMDSv2) also call these actions. Review what the identity changed; if it is not expected, disable its credentials. The check reads a capped sample of recent events (event name and identity only); the scanning identity is skipped.",
 		"shortDesc": "Investigate possible privilege escalation",
 		"criticality": "H",
 		"downtime": 0,
