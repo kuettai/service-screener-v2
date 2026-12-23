@@ -338,32 +338,32 @@ class TestSsoPermissionSetOverprivileged:
     def test_flag_fix(self):
         s = SsoHarness()
         s.ps(PS1, 'Admin', 'PT12H')
-        s.managed(PS1, ['AdministratorAccess'])
         s.ps(PS2, 'ReadOnly', 'PT4H')
-        s.managed(PS2, [])
-        s.inline(PS2, RO_INLINE)
         r = s.run('SsoPermissionSetOverprivileged', 'ssoPermissionSetOverprivileged')
-        assert r[0] == -1 and 'Admin: SessionDuration PT12H' in r[1] and 'Admin (AdministratorAccess)' in r[1]
+        assert r == [-1, 'Session longer than 8 hours: Admin: SessionDuration PT12H']
 
         s = SsoHarness()
         s.ps(PS1, 'Dev', 'PT8H')
-        s.managed(PS1, ['ReadOnlyAccess'])
-        s.inline(PS1, '')
         s.ps(PS2, 'ReadOnly', 'PT1H')
-        s.managed(PS2, [])
-        s.inline(PS2, RO_INLINE)
         assert s.run('SsoPermissionSetOverprivileged', 'ssoPermissionSetOverprivileged')[0] == 1
 
-    def test_admin_only_is_info(self):
+    def test_admin_set_reported_by_full_admin_check_only(self):
+        """No duplicate: an admin permission set with a short session passes
+        here and fails ssoPermissionSetFullAdmin."""
         s = SsoHarness()
         s.ps(PS1, 'Admin', 'PT1H')
-        s.managed(PS1, [])
-        s.inline(PS1, ADMIN_INLINE)
+        s.ps(PS2, 'ReadOnly', 'PT1H')
+        r = s.run('SsoPermissionSetOverprivileged', 'ssoPermissionSetOverprivileged')
+        assert r[0] == 1 and 'Admin' not in r[1] and 'AdministratorAccess' not in r[1]
+
+        s = SsoHarness()
+        s.ps(PS1, 'Admin', 'PT1H')
+        s.managed(PS1, ['AdministratorAccess'])
         s.ps(PS2, 'ReadOnly', 'PT1H')
         s.managed(PS2, [])
         s.inline(PS2, '')
-        r = s.run('SsoPermissionSetOverprivileged', 'ssoPermissionSetOverprivileged')
-        assert r[0] == 0 and r[1].startswith('INFO') and 'Admin (inline Allow *:*)' in r[1]
+        r = s.run('SsoPermissionSetFullAdmin', 'ssoPermissionSetFullAdmin')
+        assert r[0] == -1 and 'Admin (AdministratorAccess)' in r[1]
 
     def test_no_instance_not_applicable(self):
         s = SsoHarness(instances=False)
@@ -374,6 +374,174 @@ class TestSsoPermissionSetOverprivileged:
                                         ('bogus', None), ('PT', None)])
     def test_parse_duration(self, v, secs):
         assert parseIsoDuration(v) == secs
+
+
+NEAR_INLINE = json.dumps({'Version': '2012-10-17', 'Statement': [
+    {'Effect': 'Allow', 'NotAction': ['iam:*', 'organizations:*'], 'Resource': '*'}]})
+STARSTAR_INLINE = json.dumps({'Version': '2012-10-17', 'Statement': [
+    {'Effect': 'Allow', 'Action': ['*:*'], 'Resource': ['*']}]})
+SCOPED_STAR_INLINE = json.dumps({'Version': '2012-10-17', 'Statement': [
+    {'Effect': 'Allow', 'Action': '*', 'Resource': 'arn:aws:s3:::my-bucket/*'}]})
+DENY_STAR_INLINE = json.dumps({'Version': '2012-10-17', 'Statement': [{'Effect': 'Deny', 'Action': '*', 'Resource': '*'}]})
+
+
+class TestSsoPermissionSetFullAdmin:
+    KEY = ('SsoPermissionSetFullAdmin', 'ssoPermissionSetFullAdmin')
+
+    def test_flag_managed_and_inline_then_fix(self):
+        s = SsoHarness()
+        s.ps(PS1, 'AdminAccess', 'PT1H')
+        s.managed(PS1, ['AdministratorAccess'])
+        s.ps(PS2, 'PowerInline', 'PT1H')
+        s.managed(PS2, ['ReadOnlyAccess'])
+        s.inline(PS2, STARSTAR_INLINE)
+        r = s.run(*self.KEY)
+        assert r[0] == -1 and '2 permission set(s) grant full admin' in r[1]
+        assert 'AdminAccess (AdministratorAccess)' in r[1] and 'PowerInline (inline Allow *:*)' in r[1]
+
+        s = SsoHarness()
+        s.ps(PS1, 'ReadOnly', 'PT1H')
+        s.managed(PS1, ['ReadOnlyAccess'])
+        s.inline(PS1, '')
+        s.ps(PS2, 'Bucket', 'PT1H')
+        s.managed(PS2, [])
+        s.inline(PS2, SCOPED_STAR_INLINE)
+        r = s.run(*self.KEY)
+        assert r[0] == 1 and r[1].startswith('2 permission set(s): none attach AdministratorAccess')
+
+    def test_deny_star_is_not_admin(self):
+        s = SsoHarness()
+        s.ps(PS1, 'Deny', 'PT1H')
+        s.managed(PS1, [])
+        s.inline(PS1, DENY_STAR_INLINE)
+        s.ps(PS2, 'ReadOnly', 'PT1H')
+        s.managed(PS2, [])
+        s.inline(PS2, RO_INLINE)
+        assert s.run(*self.KEY)[0] == 1
+
+    def test_near_admin_only_is_info(self):
+        s = SsoHarness()
+        s.ps(PS1, 'PowerUser', 'PT1H')
+        s.managed(PS1, [])
+        s.inline(PS1, NEAR_INLINE)
+        s.ps(PS2, 'ReadOnly', 'PT1H')
+        s.managed(PS2, [])
+        s.inline(PS2, '')
+        r = s.run(*self.KEY)
+        assert r[0] == 0 and r[1].startswith('INFO') and 'PowerUser (inline Allow NotAction)' in r[1]
+
+    def test_account_instance_not_applicable(self):
+        s = SsoHarness(accountInstance=True)
+        r = s.run(*self.KEY)
+        assert r[0] == 0 and 'account instance' in r[1]
+
+    def test_no_instance_not_applicable(self):
+        s = SsoHarness(instances=False)
+        r = s.run(*self.KEY)
+        assert r[0] == 0 and r[1].startswith('Not applicable: no IAM Identity Center instance')
+
+    def test_access_denied_is_unable(self):
+        s = SsoHarness()
+        for psArn, name in ((PS1, 'A'), (PS2, 'B')):
+            s.ps(psArn, name, 'PT1H')
+            s.st.add_client_error('list_managed_policies_in_permission_set', service_error_code='AccessDeniedException',
+                                  http_status_code=400)
+            s.st.add_client_error('get_inline_policy_for_permission_set', service_error_code='AccessDeniedException',
+                                  http_status_code=400)
+        assert s.run(*self.KEY) == [0, 'Unable to evaluate (AccessDeniedException)']
+
+
+class TestSsoPermissionSetUnused:
+    KEY = ('SsoPermissionSetUnused', 'ssoPermissionSetUnused')
+
+    def test_flag_fix(self):
+        s = SsoHarness()
+        s.accounts(PS1, [MEMBER])
+        s.accounts(PS2, [])
+        s.ps(PS2, 'OldProject', 'PT1H')
+        r = s.run(*self.KEY)
+        assert r == [-1, '1 permission set(s) are provisioned to no account. Delete them, or note why they are kept:'
+                         '<br>OldProject']
+
+        s = SsoHarness()
+        s.accounts(PS1, [MEMBER])
+        s.accounts(PS2, [MGMT, MEMBER])
+        r = s.run(*self.KEY)
+        assert r == [1, '2 permission set(s): all are provisioned to at least one account']
+
+    def test_account_instance_not_applicable(self):
+        s = SsoHarness(accountInstance=True)
+        r = s.run(*self.KEY)
+        assert r[0] == 0 and 'account instance' in r[1]
+
+    def test_member_without_instance_not_evaluable(self):
+        client = _session().client('sso-admin')
+        st = Stubber(client)
+        st.add_response('list_instances', {'Instances': []})
+        st.activate()
+        h = Harness(caller=MEMBER, regionalClients={'sso-admin': client})
+        assert h.run(*self.KEY) == [0, 'Not evaluable from member account']
+        st.assert_no_pending_responses()
+
+    def test_access_denied_is_unable(self):
+        s = SsoHarness()
+        for _ in range(2):
+            s.st.add_client_error('list_accounts_for_provisioned_permission_set',
+                                  service_error_code='AccessDeniedException', http_status_code=400)
+        assert s.run(*self.KEY) == [0, 'Unable to evaluate (AccessDeniedException)']
+
+
+class TestSsoManagedFromManagementAccount:
+    KEY = ('SsoManagedFromManagementAccount', 'ssoManagedFromManagementAccount')
+
+    @staticmethod
+    def _delegated(s, admins):
+        s.h.org.add_response('list_delegated_administrators', {'DelegatedAdministrators': [
+            {'Id': aid, 'Name': name, 'Status': 'ACTIVE'} for aid, name in admins]},
+            {'ServicePrincipal': 'sso.amazonaws.com'})
+
+    def test_flag_fix(self):
+        s = SsoHarness()
+        self._delegated(s, [])
+        r = s.run(*self.KEY)
+        assert r[0] == -1 and 'no delegated administrator' in r[1] and 'us-east-1' in r[1]
+
+        s = SsoHarness()
+        self._delegated(s, [(SEC_ACCT, 'identity')])
+        assert s.run(*self.KEY) == [1, 'Identity Center delegated administrator: identity ({})'.format(SEC_ACCT)]
+
+    def test_member_account_not_evaluable(self):
+        h = Harness(caller=MEMBER)
+        assert h.run(*self.KEY) == [0, 'Not evaluable from member account']
+
+    def test_not_in_org_not_applicable(self):
+        h = Harness(orgErr='AWSOrganizationsNotInUseException')
+        assert h.run(*self.KEY) == [0, 'Not applicable: account is not part of an AWS Organization']
+
+    def test_account_instance_not_applicable(self):
+        s = SsoHarness(accountInstance=True)
+        r = s.run(*self.KEY)
+        assert r[0] == 0 and 'account instance' in r[1]
+
+    def test_no_instance_not_applicable(self):
+        s = SsoHarness(instances=False)
+        r = s.run(*self.KEY)
+        assert r[0] == 0 and r[1].startswith('Not applicable: no IAM Identity Center instance')
+
+    def test_access_denied_is_unable_never_fail(self):
+        s = SsoHarness()
+        s.h.org.add_client_error('list_delegated_administrators', service_error_code='AccessDeniedException',
+                                 http_status_code=400)
+        assert s.run(*self.KEY) == [0, 'Unable to evaluate (AccessDeniedException)']
+
+    def test_sso_access_denied_is_unable(self):
+        client = _session().client('sso-admin')
+        st = Stubber(client)
+        st.add_client_error('list_instances', service_error_code='AccessDeniedException', http_status_code=400)
+        st.activate()
+        h = Harness(regionalClients={'sso-admin': client})
+        assert h.run(*self.KEY) == [0, 'Unable to evaluate (AccessDeniedException)']
+        st.assert_no_pending_responses()
 
 
 # --------------------------------------------------------------------------- #

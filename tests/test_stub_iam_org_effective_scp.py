@@ -274,7 +274,7 @@ class TestSsoAdminEquivalentInfo:
         s.ps(PS2, 'ReadOnly', 'PT1H')
         s.managed(PS2, [])
         s.inline(PS2, '')
-        r = s.run('SsoPermissionSetOverprivileged', 'ssoPermissionSetOverprivileged')
+        r = s.run('SsoPermissionSetFullAdmin', 'ssoPermissionSetFullAdmin')
         assert r[0] == 0 and r[1].startswith('INFO') and 'PowerUser ({})'.format(reason) in r[1], r
 
         s = SsoHarness()
@@ -285,5 +285,5 @@ class TestSsoAdminEquivalentInfo:
         s.ps(PS2, 'ReadOnly', 'PT1H')
         s.managed(PS2, [])
         s.inline(PS2, '')
-        r = s.run('SsoPermissionSetOverprivileged', 'ssoPermissionSetOverprivileged')
+        r = s.run('SsoPermissionSetFullAdmin', 'ssoPermissionSetFullAdmin')
         assert r[0] == 1 and 'customer-managed policy references are not inspected' in r[1]

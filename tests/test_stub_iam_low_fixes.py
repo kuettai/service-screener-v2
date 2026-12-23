@@ -310,6 +310,8 @@ class TestSsoMemberSeesOrgInstance:
     @pytest.mark.parametrize('method,key', [
         ('SsoAssignmentsToIndividualUsers', 'ssoAssignmentsToIndividualUsers'),
         ('SsoPermissionSetOverprivileged', 'ssoPermissionSetOverprivileged'),
+        ('SsoPermissionSetFullAdmin', 'ssoPermissionSetFullAdmin'),
+        ('SsoPermissionSetUnused', 'ssoPermissionSetUnused'),
     ])
     def test_member_access_denied_is_not_evaluable(self, method, key):
         client = _session().client('sso-admin')
