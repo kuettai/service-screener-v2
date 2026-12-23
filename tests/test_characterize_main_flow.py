@@ -18,7 +18,7 @@ sys.path.insert(0, ROOT)
 import constants as _C  # noqa: E402
 import main  # noqa: E402
 from utils import AccountTargets, RunOptions, RunWorkspace, ScanRunner  # noqa: E402
-import utils.ContentEnrichment.runner as enrichmentRunner  # noqa: E402
+import utils.ContentEnrichmentRunner as enrichmentRunner  # noqa: E402
 from utils.Config import Config  # noqa: E402
 
 ACCOUNT = '111122223333'

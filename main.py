@@ -11,6 +11,9 @@ from utils import RunOptions
 from utils import AccountTargets
 from utils import ScanRunner
 from utils import RunWorkspace
+# Not inside utils/ContentEnrichment/: that package's __init__ imports requests
+# and feedparser, which main loads only when enrichment runs.
+from utils import ContentEnrichmentRunner
 # main.Pool is part of the contract (tests/test_main_guard.py): fork on Linux.
 from utils.ScanRunner import Pool  # noqa: F401
 
@@ -19,13 +22,12 @@ def generateOutput(contexts, serviceStat, hasGlobal, regions, frameworks, enable
     """Cloudscape index.html when built, AdminLTE otherwise; the legacy
     generator if that fails."""
     from utils.OutputGenerator import OutputGenerator
-    from utils.ContentEnrichment.runner import run_content_enrichment, ENRICHMENT_CATEGORIES, ENRICHMENT_TIMEOUT
 
     Config.set('cli_services', serviceStat)
     Config.set('cli_regions', regions)
     Config.set('cli_frameworks', frameworks)
 
-    run_content_enrichment(enableEnrichment, ENRICHMENT_CATEGORIES, ENRICHMENT_TIMEOUT, serviceStat, contexts)
+    ContentEnrichmentRunner.run_content_enrichment(enableEnrichment, ContentEnrichmentRunner.ENRICHMENT_CATEGORIES, ContentEnrichmentRunner.ENRICHMENT_TIMEOUT, serviceStat, contexts)
 
     generator = OutputGenerator()
 
