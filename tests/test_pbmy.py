@@ -87,5 +87,15 @@ def test_kpi_not_evaluated_with_no_scan():
     assert all(v['value'] is None and v['status'] == 'notEvaluated' for v in k.values())
 
 
+def test_adminlte_page_builds_without_a_reference_link():
+    # PBMY metadata has no '_' (no public link); the page must still build.
+    from frameworks.FrameworkPageBuilder import FrameworkPageBuilder
+    Config.init()
+    html = ''.join(FrameworkPageBuilder.create('PBMY', {}).buildContentSummary())
+    assert 'AI-driven attack defence playbook' in html and 'Read more' not in html
+    html = ''.join(FrameworkPageBuilder.create('RMiT', {}).buildContentSummary())
+    assert 'Read more' in html
+
+
 def test_other_frameworks_add_nothing():
     assert Framework({}).apiExtras() == {}
