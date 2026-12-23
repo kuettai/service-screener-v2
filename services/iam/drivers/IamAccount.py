@@ -2263,6 +2263,57 @@ class IamAccount(IamCommon):
             summary[k] = summary.get(k, 0) + 1
         self.results['healthLifecycleEventsOpen'] = [-1, '<br>'.join('{} x{}'.format(k, v) for k, v in sorted(summary.items()))]
 
+    # Event type codes of AWS Trust & Safety notices: abuse reports against the
+    # account's resources (AWS_ABUSE_*, e.g. AWS_ABUSE_PII_CONTENT_REMOVAL_REPORT)
+    # and exposed / compromised credentials (AWS_RISK_*, e.g. AWS_RISK_CREDENTIALS_EXPOSED).
+    HEALTH_ABUSE_EVENT_RE = re.compile(r'^AWS_(ABUSE|RISK)_')
+    HEALTH_ABUSE_FILTER = {'eventTypeCategories': ['issue', 'accountNotification'], 'eventStatusCodes': ['open']}
+
+    def _checkHealthOpenAbuseEvents(self):
+        """Open AWS Health abuse / credential-risk events for this account and,
+        when the AWS Health organizational view is on, for the organization."""
+        client = self._healthClientForPartition()
+        events = {}
+        try:
+            for page in client.get_paginator('describe_events').paginate(filter=self.HEALTH_ABUSE_FILTER):
+                for ev in page.get('events', []):
+                    events[ev.get('arn')] = ev
+        except botocore.exceptions.ClientError as e:
+            code = e.response['Error']['Code']
+            if code == 'SubscriptionRequiredException':
+                self.results['healthOpenAbuseEvents'] = [0, 'Not evaluable: the AWS Health API needs a Business, Enterprise On-Ramp or Enterprise Support plan']
+            else:
+                self.results['healthOpenAbuseEvents'] = [0, 'Unable to evaluate ({})'.format(code)]
+            return
+
+        orgNote = ''
+        try:
+            orgView = client.describe_health_service_status_for_organization().get(
+                'healthServiceAccessStatusForOrganization') == 'ENABLED'
+        except botocore.exceptions.ClientError:
+            orgView = False  # member account or no organization: account events only
+        if orgView:
+            try:
+                for page in client.get_paginator('describe_events_for_organization').paginate(filter=self.HEALTH_ABUSE_FILTER):
+                    for ev in page.get('events', []):
+                        events.setdefault(ev.get('arn'), ev)
+            except botocore.exceptions.ClientError as e:
+                orgNote = 'organization events: unable to evaluate ({})'.format(e.response['Error']['Code'])
+
+        abuse = [ev for ev in events.values() if self.HEALTH_ABUSE_EVENT_RE.match(ev.get('eventTypeCode') or '')]
+        if abuse:
+            summary = {}
+            for ev in abuse:
+                k = '{} ({})'.format(ev.get('eventTypeCode', '?'), ev.get('region', 'global'))
+                summary[k] = summary.get(k, 0) + 1
+            lines = ['{} x{}'.format(k, v) for k, v in sorted(summary.items())]
+            self.results['healthOpenAbuseEvents'] = [-1, '<br>'.join(lines + ([orgNote] if orgNote else []))]
+        elif orgNote:
+            self.results['healthOpenAbuseEvents'] = [0, 'No open abuse events in this account; ' + orgNote]
+        else:
+            self.results['healthOpenAbuseEvents'] = [1, 'No open AWS Health abuse or credential-risk events{}'.format(
+                ' (organization view)' if orgView else '')]
+
     # ------------------------------------------------------------------ #
     # WAFS2027 identity checks (chunk 2)
     # ------------------------------------------------------------------ #

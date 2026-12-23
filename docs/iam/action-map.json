@@ -1227,6 +1227,9 @@
       "describe_events": [
         "health:DescribeEvents"
       ],
+      "describe_events_for_organization": [
+        "health:DescribeEventsForOrganization"
+      ],
       "describe_health_service_status_for_organization": [
         "health:DescribeHealthServiceStatusForOrganization"
       ]
@@ -1279,6 +1282,9 @@
       ],
       "list_attached_user_policies": [
         "iam:ListAttachedUserPolicies"
+      ],
+      "list_entities_for_policy": [
+        "iam:ListEntitiesForPolicy"
       ],
       "list_group_policies": [
         "iam:ListGroupPolicies"
@@ -2353,6 +2359,6 @@
       ]
     }
   },
-  "retrieved": "2026-12-18",
+  "retrieved": "2026-12-23",
   "source": "https://servicereference.us-east-1.amazonaws.com/"
 }
