@@ -11,7 +11,7 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 ### Added
 
 - IAM: `iamCompromisedKeyQuarantined` (Security, High) flags each IAM user, role or group with an AWS managed compromised-key quarantine policy attached (`AWSCompromisedKeyQuarantine`, `V2`, `V3`, `V4`). One `iam:ListEntitiesForPolicy` call per policy per scan; a policy that does not exist in the partition is skipped.
-- IAM: `healthOpenAbuseEvents` (Security, High) flags open AWS Health abuse and credential-risk events (`AWS_ABUSE_*`, `AWS_RISK_*`) for the account, and for the organization when the AWS Health organizational view is on. Without a Business, Enterprise On-Ramp or Enterprise Support plan it reports not evaluable. Both calls are in `SecurityAudit`, so the IAM policy does not change.
+- IAM: `healthOpenAbuseEvents` (Security, High) flags open AWS Health abuse and credential-risk events (`AWS_ABUSE_*`, `AWS_RISK_*`) for the account, and for the organization when the AWS Health organizational view is on, with the affected account IDs. Without a Business, Enterprise On-Ramp or Enterprise Support plan it reports not evaluable. Both calls are in `SecurityAudit`, so the IAM policy does not change.
 
 ### Changed
 
