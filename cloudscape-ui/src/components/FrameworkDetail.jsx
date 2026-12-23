@@ -189,7 +189,7 @@ const KpiPanel = ({ kpi }) => (
           {k.status === 'evaluated' && typeof k.value === 'number'
             ? <Box variant="awsui-value-large">{k.value}</Box>
             : <StatusIndicator type="stopped">Not evaluated</StatusIndicator>}
-          {k.note && <Box variant="small" color="text-status-inactive">{k.note}</Box>}
+          {k.note && <Box variant="small" display="block" color="text-status-inactive">{k.note}</Box>}
         </div>
       ))}
     </ColumnLayout>

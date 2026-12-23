@@ -3,7 +3,7 @@
         "originator": "AWS",
         "shortname": "PBMY",
         "fullname": "AI-driven attack defence playbook (Malaysia)",
-        "description": "Opt-in view of the steps AWS suggests for Malaysian customers to defend against AI-driven attacks. Each row lists the Service Screener checks that cover it. Rows with no check are process or people items: provide evidence by hand.",
+        "description": "Opt-in view of the steps AWS suggests for Malaysian customers to defend against AI-driven attacks. Each row lists the Service Screener checks that cover it. Rows with no check are process or people items: provide evidence by hand. A check on a service you did not scan shows as Not run, and its row can still show Compliant: scan all services before you trust a green row.",
         "emptyCheckDefaultMsg": "<small><i>No check covers this step (process, people, or not yet checked). Provide evidence by hand.</i></small>"
     },
     "mapping": {
