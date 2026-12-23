@@ -1478,7 +1478,8 @@ class IamAccount(IamCommon):
     # i.e. the management or Identity Center delegated administrator account.
     # ------------------------------------------------------------------ #
     MAX_SSO_SESSION_SECONDS = 8 * 3600
-    ADMIN_MANAGED_POLICY_ARN = 'arn:aws:iam::aws:policy/AdministratorAccess'
+    # Any partition (aws, aws-cn, aws-us-gov).
+    ADMIN_MANAGED_POLICY_SUFFIX = ':iam::aws:policy/AdministratorAccess'
 
     def _ssoOrgInstances(self, key, orgOnly=True):
         """Organization instances (or any instance when orgOnly is False), or
@@ -1547,7 +1548,11 @@ class IamAccount(IamCommon):
         """Reason string when an inline policy grants admin-equivalent access
         on Resource "*" (Allow *, Allow NotAction ..., or Allow iam:*), else
         None. 'inline Allow *:*' is full admin (see _checkSsoPermissionSetFullAdmin);
-        the other two are reported there as INFO only."""
+        the other two are reported there as INFO only. Every statement is
+        read, so a full-admin statement after a near-admin one still counts
+        as full admin. Conditions, NotResource and Deny statements are not
+        evaluated."""
+        found = []
         for s in statements(doc):
             if s.get('Effect') != 'Allow':
                 continue
@@ -1556,14 +1561,15 @@ class IamAccount(IamCommon):
             if '*' not in [str(r) for r in res]:
                 continue
             if 'NotAction' in s:
-                return 'inline Allow NotAction'
+                found.append('inline Allow NotAction')
+                continue
             acts = s.get('Action', [])
             acts = [str(a).lower() for a in (acts if isinstance(acts, list) else [acts])]
             if any(a in ('*', '*:*') for a in acts):
                 return 'inline Allow *:*'
             if 'iam:*' in acts:
-                return 'inline Allow iam:*'
-        return None
+                found.append('inline Allow iam:*')
+        return found[0] if found else None
 
     def _checkSsoPermissionSetOverprivileged(self):
         """FAIL on SessionDuration > PT8H. Admin-level permission sets are
@@ -1611,7 +1617,7 @@ class IamAccount(IamCommon):
                 mps, err = self.ssoData.managedPolicies(inst, psArn)
                 if err:
                     errors.append(err)
-                elif any(m.get('Arn') == self.ADMIN_MANAGED_POLICY_ARN for m in mps):
+                elif any(str(m.get('Arn', '')).endswith(self.ADMIN_MANAGED_POLICY_SUFFIX) for m in mps):
                     admins.append('{} (AdministratorAccess)'.format(name))
                     continue
                 raw, err = self.ssoData.inlinePolicy(inst, psArn)

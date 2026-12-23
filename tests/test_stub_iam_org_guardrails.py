@@ -31,6 +31,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from test_stub_iam_org import (Harness, _roots, _doc, _session, _org, FULL, ROOT_T, OU_T, DENY_ROOT,  # noqa: E402
                                DENY_REGION, MGMT, MEMBER, ORG_ID, stubTree, DEFAULT_TREE)
+from services.iam.drivers.IamAccount import IamAccount  # noqa: E402
 from services.iam.drivers.IamRole import IamRole  # noqa: E402
 from services.iam.drivers.IamOrgData import OrgData, denyIsUnconditionalGuardrail  # noqa: E402
 from services.iam.drivers.IamTrust import buildTrustContext, externalIdWeakness  # noqa: E402
@@ -419,6 +420,30 @@ class TestSsoPermissionSetFullAdmin:
         s.inline(PS2, RO_INLINE)
         assert s.run(*self.KEY)[0] == 1
 
+    def test_full_admin_after_near_admin_statement_is_full_admin(self):
+        """Every statement is read: Allow * on * in a later statement wins
+        over an earlier NotAction / iam:* statement."""
+        assert IamAccount._inlineIsAdmin({'Statement': [
+            {'Effect': 'Allow', 'Action': 'iam:*', 'Resource': '*'},
+            {'Effect': 'Allow', 'Action': '*', 'Resource': '*'}]}) == 'inline Allow *:*'
+        assert IamAccount._inlineIsAdmin({'Statement': [
+            {'Effect': 'Allow', 'NotAction': 'iam:*', 'Resource': '*'},
+            {'Effect': 'Allow', 'Action': ['*:*'], 'Resource': ['arn:aws:s3:::b', '*']}]}) == 'inline Allow *:*'
+        assert IamAccount._inlineIsAdmin({'Statement': {
+            'Effect': 'Allow', 'NotAction': 'iam:*', 'Resource': '*'}}) == 'inline Allow NotAction'
+
+    def test_admin_managed_policy_other_partition(self):
+        s = SsoHarness()
+        s.ps(PS1, 'GovAdmin', 'PT1H')
+        s.st.add_response('list_managed_policies_in_permission_set', {'AttachedManagedPolicies': [
+            {'Name': 'AdministratorAccess', 'Arn': 'arn:aws-us-gov:iam::aws:policy/AdministratorAccess'}]},
+            {'InstanceArn': INST, 'PermissionSetArn': PS1})
+        s.ps(PS2, 'ReadOnly', 'PT1H')
+        s.managed(PS2, [])
+        s.inline(PS2, '')
+        r = s.run(*self.KEY)
+        assert r[0] == -1 and 'GovAdmin (AdministratorAccess)' in r[1], r
+
     def test_near_admin_only_is_info(self):
         s = SsoHarness()
         s.ps(PS1, 'PowerUser', 'PT1H')
@@ -513,6 +538,28 @@ class TestSsoManagedFromManagementAccount:
     def test_member_account_not_evaluable(self):
         h = Harness(caller=MEMBER)
         assert h.run(*self.KEY) == [0, 'Not evaluable from member account']
+
+    def test_delegated_admin_account_never_fails(self):
+        """The Identity Center delegated administrator sees the organization
+        instance, but it is not the management account: no FAIL, no
+        Organizations call."""
+        client = _session().client('sso-admin')
+        st = Stubber(client)
+        st.activate()
+        h = Harness(caller=SEC_ACCT, regionalClients={'sso-admin': client})
+        assert h.run(*self.KEY) == [0, 'Not evaluable from member account']
+        st.assert_no_pending_responses()
+        h.org.assert_no_pending_responses()
+
+    def test_delegated_admin_list_is_paginated(self):
+        s = SsoHarness()
+        s.h.org.add_response('list_delegated_administrators', {'DelegatedAdministrators': [], 'NextToken': 't1'},
+                             {'ServicePrincipal': 'sso.amazonaws.com'})
+        s.h.org.add_response('list_delegated_administrators', {'DelegatedAdministrators': [
+            {'Id': SEC_ACCT, 'Name': 'identity', 'Status': 'ACTIVE'}]},
+            {'ServicePrincipal': 'sso.amazonaws.com', 'NextToken': 't1'})
+        assert s.run(*self.KEY) == [1, 'Identity Center delegated administrator: identity ({})'.format(SEC_ACCT)]
+        s.h.org.assert_no_pending_responses()
 
     def test_not_in_org_not_applicable(self):
         h = Harness(orgErr='AWSOrganizationsNotInUseException')
