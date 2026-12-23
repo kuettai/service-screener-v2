@@ -1224,6 +1224,9 @@
       ]
     },
     "health": {
+      "describe_affected_accounts_for_organization": [
+        "health:DescribeAffectedAccountsForOrganization"
+      ],
       "describe_events": [
         "health:DescribeEvents"
       ],

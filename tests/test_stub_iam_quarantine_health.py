@@ -191,7 +191,9 @@ def _account(health):
 
 
 class TestHealthAbuse:
-    def _run(self, events=None, error=None, orgStatus=None, orgEvents=None, orgError=None):
+    def _run(self, events=None, error=None, orgStatus=None, orgEvents=None, orgError=None, affected=None):
+        """affected: {event ARN: [account IDs] or an error code}, one
+        describe_affected_accounts_for_organization per abuse org event."""
         h, stub = _client('health')
         if error:
             stub.add_client_error('describe_events', error, expected_params=FILTER)
@@ -207,6 +209,16 @@ class TestHealthAbuse:
                         stub.add_client_error('describe_events_for_organization', orgError, expected_params=FILTER)
                     else:
                         stub.add_response('describe_events_for_organization', {'events': orgEvents or []}, FILTER)
+                        for ev in orgEvents or []:
+                            if not ev['eventTypeCode'].startswith(('AWS_ABUSE_', 'AWS_RISK_')):
+                                continue
+                            got = (affected or {}).get(ev['arn'], [ACCOUNT])
+                            if isinstance(got, str):
+                                stub.add_client_error('describe_affected_accounts_for_organization', got,
+                                                      expected_params={'eventArn': ev['arn']})
+                            else:
+                                stub.add_response('describe_affected_accounts_for_organization',
+                                                  {'affectedAccounts': got}, {'eventArn': ev['arn']})
         acc = _account(h)
         acc._checkHealthOpenAbuseEvents()
         stub.assert_no_pending_responses()
@@ -235,6 +247,32 @@ class TestHealthAbuse:
         assert r[0] == -1
         assert 'AWS_ABUSE_EMAIL_SPAM_REPORT (us-east-1) x1' in r[1]  # same ARN counted once
         assert 'AWS_ABUSE_DOS_REPORT (eu-west-1) x1' in r[1]
+
+    def test_account_view_names_own_account(self, cfg):
+        r = self._run([_event('AWS_RISK_CREDENTIALS_EXPOSED')])
+        assert 'AWS_RISK_CREDENTIALS_EXPOSED (us-east-1) x1, account(s): ' + ACCOUNT in r[1]
+
+    def test_org_view_names_member_accounts(self, cfg):
+        own = _event('AWS_ABUSE_DOS_REPORT')
+        member = _event('AWS_RISK_CREDENTIALS_EXPOSED', 'global', 2)
+        ignored = _event('AWS_EC2_OPERATIONAL_ISSUE')  # not abuse: no affected-accounts call
+        r = self._run([own], orgStatus='ENABLED', orgEvents=[own, member, ignored],
+                      affected={own['arn']: [ACCOUNT, '444455556666'], member['arn']: ['777788889999']})
+        assert r[0] == -1
+        assert 'AWS_ABUSE_DOS_REPORT (us-east-1) x1, account(s): 111122223333, 444455556666' in r[1]
+        assert 'AWS_RISK_CREDENTIALS_EXPOSED (global) x1, account(s): 777788889999' in r[1]
+        assert 'AWS_EC2_OPERATIONAL_ISSUE' not in r[1]
+
+    def test_org_view_many_accounts_truncated(self, cfg):
+        ev = _event('AWS_ABUSE_DOS_REPORT')
+        ids = ['{:012d}'.format(i) for i in range(1, 14)]
+        r = self._run([], orgStatus='ENABLED', orgEvents=[ev], affected={ev['arn']: ids})
+        assert ', '.join(ids[:10]) + ' and 3 more' in r[1]
+
+    def test_org_affected_accounts_error_still_flags(self, cfg):
+        ev = _event('AWS_ABUSE_DOS_REPORT', 'eu-west-1')
+        r = self._run([], orgStatus='ENABLED', orgEvents=[ev], affected={ev['arn']: 'AccessDeniedException'})
+        assert r[0] == -1 and 'AWS_ABUSE_DOS_REPORT (eu-west-1) x1, account(s): unknown' in r[1]
 
     def test_org_view_on_clean(self, cfg):
         r = self._run([], orgStatus='ENABLED', orgEvents=[])
