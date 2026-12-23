@@ -2264,10 +2264,11 @@ class IamAccount(IamCommon):
         self.results['healthLifecycleEventsOpen'] = [-1, '<br>'.join('{} x{}'.format(k, v) for k, v in sorted(summary.items()))]
 
     # Event type codes of AWS Health's ABUSE and RISK services: abuse reports
-    # against the account's resources (AWS_ABUSE_*, e.g. AWS_ABUSE_DOS_REPORT)
-    # and exposed / compromised credentials (AWS_RISK_*, e.g.
-    # AWS_RISK_CREDENTIALS_EXPOSED, AWS_RISK_CREDENTIALS_COMPROMISED,
-    # AWS_RISK_IAM_QUARANTINE; codes as used in github.com/aws/aws-health-tools).
+    # against the account's resources (AWS_ABUSE_*, e.g. AWS_ABUSE_PII_CONTENT_REMOVAL_REPORT
+    # in the AWS Health user guide, AWS_ABUSE_DOS_REPORT) and exposed / compromised
+    # credentials (AWS_RISK_*, e.g. AWS_RISK_CREDENTIALS_EXPOSED,
+    # AWS_RISK_CREDENTIALS_COMPROMISED, AWS_RISK_IAM_QUARANTINE, as used in
+    # github.com/aws/aws-health-tools).
     HEALTH_ABUSE_EVENT_RE = re.compile(r'^AWS_(ABUSE|RISK)_')
     HEALTH_ABUSE_FILTER = {'eventTypeCategories': ['issue', 'accountNotification'], 'eventStatusCodes': ['open']}
     HEALTH_ABUSE_MAX_ACCOUNTS = 10  # account IDs listed per event line; the rest are counted

@@ -225,10 +225,10 @@ class TestHealthAbuse:
         return acc.results[H]
 
     def test_flag_then_fix(self, cfg):
-        bad = self._run([_event('AWS_ABUSE_PORT_SCANNING_REPORT'), _event('AWS_RISK_CREDENTIALS_EXPOSED', 'global'),
+        bad = self._run([_event('AWS_ABUSE_PII_CONTENT_REMOVAL_REPORT'), _event('AWS_RISK_CREDENTIALS_EXPOSED', 'global'),
                          _event('AWS_EC2_OPERATIONAL_ISSUE')])
         assert bad[0] == -1
-        assert 'AWS_ABUSE_PORT_SCANNING_REPORT (us-east-1) x1' in bad[1]
+        assert 'AWS_ABUSE_PII_CONTENT_REMOVAL_REPORT (us-east-1) x1' in bad[1]
         assert 'AWS_RISK_CREDENTIALS_EXPOSED' in bad[1] and 'AWS_EC2_OPERATIONAL_ISSUE' not in bad[1]
         good = self._run([_event('AWS_EC2_OPERATIONAL_ISSUE')])
         assert good[0] == 1
@@ -241,11 +241,11 @@ class TestHealthAbuse:
         assert self._run(error='AccessDeniedException') == [0, 'Unable to evaluate (AccessDeniedException)']
 
     def test_org_view_on_adds_member_events_deduped(self, cfg):
-        own = _event('AWS_ABUSE_EMAIL_SPAM_REPORT')
+        own = _event('AWS_RISK_CREDENTIALS_COMPROMISED')
         r = self._run([own], orgStatus='ENABLED',
                       orgEvents=[own, _event('AWS_ABUSE_DOS_REPORT', 'eu-west-1')])
         assert r[0] == -1
-        assert 'AWS_ABUSE_EMAIL_SPAM_REPORT (us-east-1) x1' in r[1]  # same ARN counted once
+        assert 'AWS_RISK_CREDENTIALS_COMPROMISED (us-east-1) x1' in r[1]  # same ARN counted once
         assert 'AWS_ABUSE_DOS_REPORT (eu-west-1) x1' in r[1]
 
     def test_account_view_names_own_account(self, cfg):
@@ -284,5 +284,5 @@ class TestHealthAbuse:
     def test_org_events_error_not_a_pass(self, cfg):
         r = self._run([], orgStatus='ENABLED', orgError='AccessDeniedException')
         assert r[0] == 0 and 'AccessDeniedException' in r[1]
-        r = self._run([_event('AWS_ABUSE_PHISHING_REPORT')], orgStatus='ENABLED', orgError='AccessDeniedException')
+        r = self._run([_event('AWS_RISK_IAM_QUARANTINE')], orgStatus='ENABLED', orgError='AccessDeniedException')
         assert r[0] == -1 and 'AccessDeniedException' in r[1]
