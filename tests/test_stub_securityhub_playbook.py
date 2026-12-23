@@ -27,10 +27,11 @@ def _sh():
     return s.client('securityhub')
 
 
-def _driver(sh, enabled=True):
-    detail = {'_region': 'us-east-1', '_enabled': enabled,
+def _driver(sh, enabled=True, region='us-east-1', aggregators=()):
+    detail = {'_region': region, '_enabled': enabled,
               '_hub': {'HubArn': 'h'} if enabled else None,
-              '_standards': [], '_aggregators': [], '_products': [], '_unprocessedFindings': 0}
+              '_standards': [], '_aggregators': list(aggregators), '_products': [],
+              '_unprocessedFindings': 0}
     return SecurityhubCommon(detail, sh, 'cis-aws-foundations-benchmark')
 
 
@@ -39,7 +40,10 @@ def _stats(*pairs):
         {'FieldValue': v, 'Count': c} for v, c in pairs]}]}
 
 
-STATS_PARAMS = {'GroupByRules': [{'Filters': SecurityhubCommon.OPEN_EXPOSURE_FILTERS,
+REGION_FILTER = {'FieldName': 'cloud.region', 'Filter': {'Value': 'us-east-1', 'Comparison': 'EQUALS'}}
+_COMP = dict(SecurityhubCommon.OPEN_EXPOSURE_FILTERS['CompositeFilters'][0])
+_COMP['StringFilters'] = _COMP['StringFilters'] + [REGION_FILTER]
+STATS_PARAMS = {'GroupByRules': [{'Filters': {'CompositeFilters': [_COMP]},
                                   'GroupByField': 'severity'}]}
 
 
@@ -165,11 +169,11 @@ def _assoc(pid, target='r-abcd', ttype='ROOT'):
             'AssociationType': 'APPLIED', 'AssociationStatus': 'SUCCESS'}
 
 
-def _runCent(sh, *stub, enabled=True):
+def _runCent(sh, *stub, enabled=True, aggregators=()):
     with Stubber(sh) as st:
         for s in stub:
             s(st)
-        d = _driver(sh, enabled=enabled)
+        d = _driver(sh, enabled=enabled, aggregators=aggregators)
         d._checkShubNotCentrallyConfigured()
         st.assert_no_pending_responses()
     return d.results[CENT]
@@ -250,3 +254,97 @@ def test_central_cspm_disabled_is_info_without_calls():
     sh = _sh()
     r = _runCent(sh, enabled=False)
     assert r[0] == 0 and 'shubNotEnabled' in r[1]
+
+
+# ---- request enums, region handling, fail-soft ---------------------------- #
+
+def _enumErrors(shape, value, path='$'):
+    """Stubber checks types but not enum values; walk the request here."""
+    errs = []
+    if shape.type_name == 'structure':
+        for k, v in value.items():
+            errs += _enumErrors(shape.members[k], v, f'{path}.{k}')
+    elif shape.type_name == 'list':
+        for i, v in enumerate(value):
+            errs += _enumErrors(shape.member, v, f'{path}[{i}]')
+    elif getattr(shape, 'enum', None) and value not in shape.enum:
+        errs.append(f'{path}={value!r}')
+    return errs
+
+
+def test_requests_use_model_enum_values():
+    model = _sh().meta.service_model
+    for op, params in (('GetFindingStatisticsV2', STATS_PARAMS),
+                       ('ListConfigurationPolicyAssociations', ASSOC_PARAMS)):
+        assert _enumErrors(model.operation_model(op).input_shape, params) == [], op
+
+
+def test_enum_walker_catches_a_wrong_field():
+    model = _sh().meta.service_model
+    bad = {'GroupByRules': [{'GroupByField': 'severity', 'Filters': {'CompositeFilters': [{
+        'StringFilters': [{'FieldName': 'metadata.product.feature.uid',
+                           'Filter': {'Value': 'x', 'Comparison': 'EQUALS'}}]}]}}]}
+    assert _enumErrors(model.operation_model('GetFindingStatisticsV2').input_shape, bad)
+
+
+def test_exposures_counted_for_this_region_only():
+    """With an aggregator the home Region also sees linked Regions' findings."""
+    sh = _sh()
+    comp = dict(_COMP, StringFilters=_COMP['StringFilters'][:1] + [
+        {'FieldName': 'cloud.region', 'Filter': {'Value': 'eu-west-1', 'Comparison': 'EQUALS'}}])
+    params = {'GroupByRules': [{'Filters': {'CompositeFilters': [comp]}, 'GroupByField': 'severity'}]}
+    with Stubber(sh) as st:
+        st.add_response('describe_security_hub_v2', HUBV2)
+        st.add_response('get_finding_statistics_v2', _stats(('High', 1)), params)
+        d = _driver(sh, region='eu-west-1')
+        d._checkShubOpenCriticalExposures()
+        st.assert_no_pending_responses()
+    assert d.results[EXPO][0] == -1
+
+
+def test_exposures_rejected_filter_is_not_evaluated_not_clean():
+    sh = _sh()
+    r = _runExpo(sh, lambda st: st.add_response('describe_security_hub_v2', HUBV2),
+                 lambda st: st.add_client_error('get_finding_statistics_v2', 'ValidationException',
+                                                http_status_code=400))
+    assert r == [0, 'Unable to evaluate (ValidationException)']
+    r = _runExpo(sh, lambda st: st.add_response('describe_security_hub_v2', HUBV2),
+                 lambda st: st.add_client_error('get_finding_statistics_v2', 'InvalidInputException',
+                                                http_status_code=400))
+    assert r[0] == 0
+
+
+AGG_US = [{'FindingAggregatorArn': f'arn:aws:securityhub:us-east-1:{ACCT}:finding-aggregator/a1'}]
+AGG_EU = [{'FindingAggregatorArn': f'arn:aws:securityhub:eu-west-1:{ACCT}:finding-aggregator/a1'}]
+
+
+def test_central_declarative_policies_disabled_is_info():
+    """AWS reports DISABLED while Security Hub CSPM declarative policies are in use."""
+    sh = _sh()
+    for ctype in ('CENTRAL', 'LOCAL'):
+        r = _runCent(sh, lambda st: st.add_response('describe_organization_configuration',
+                                                    _org(ctype, 'DISABLED')))
+        assert r[0] == 0 and 'DISABLED' in r[1]
+
+
+def test_central_linked_region_is_info_without_listing():
+    sh = _sh()
+    r = _runCent(sh, lambda st: st.add_response('describe_organization_configuration', _org('CENTRAL')),
+                 aggregators=AGG_EU)
+    assert r == [0, 'Central configuration is managed from the home Region eu-west-1']
+
+
+def test_central_home_region_is_evaluated():
+    sh = _sh()
+    r = _runCent(sh, lambda st: st.add_response('describe_organization_configuration', _org('CENTRAL')),
+                 lambda st: st.add_response('list_configuration_policy_associations', {
+                     'ConfigurationPolicyAssociationSummaries': []}, ASSOC_PARAMS),
+                 aggregators=AGG_US)
+    assert r[0] == -1
+
+
+def test_central_local_still_fails_in_every_region():
+    sh = _sh()
+    r = _runCent(sh, lambda st: st.add_response('describe_organization_configuration', _org('LOCAL')),
+                 aggregators=AGG_EU)
+    assert r[0] == -1

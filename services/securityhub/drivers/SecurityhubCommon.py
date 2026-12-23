@@ -503,9 +503,11 @@ class SecurityhubCommon(Evaluator):
         ]
 
     # 13. Open critical / high exposure findings (new Security Hub)
-    ## Exposure findings carry finding_info.types "Exposure/<category>/<type>".
-    ## The documented selector, metadata.product.feature.uid, is not a filter
-    ## field in the botocore model this repo pins, so the type prefix is used.
+    ## Exposure findings carry finding_info.types "Exposure/<category>/<type>"
+    ## (AWS sample exposure finding and "Reviewing exposure findings" page).
+    ## The user guide's CLI example selects metadata.product.feature.uid, but
+    ## that field is not in OcsfStringField in the API reference or in any
+    ## botocore model up to 1.45.7, so the type prefix is used.
     ## shortcut: filter built from the API model, not validated on a live
     ## account; check it against GetFindingsV2 results when one is available.
     EXPOSURE_TYPE_PREFIX = 'Exposure/'
@@ -524,6 +526,18 @@ class SecurityhubCommon(Evaluator):
             ],
         }],
     }
+
+    def _openExposureFilters(self):
+        """OPEN_EXPOSURE_FILTERS limited to this Region's findings. With a
+        Security Hub aggregator the home Region also returns linked Regions'
+        findings; without cloud.region each of them would be counted twice."""
+        comp = dict(self.OPEN_EXPOSURE_FILTERS['CompositeFilters'][0])
+        region = self.detail.get('_region')
+        if region:
+            comp['StringFilters'] = comp['StringFilters'] + [{
+                'FieldName': 'cloud.region',
+                'Filter': {'Value': region, 'Comparison': 'EQUALS'}}]
+        return {'CompositeFilters': [comp]}
 
     def _checkShubOpenCriticalExposures(self):
         key = 'shubOpenCriticalExposures'
@@ -552,7 +566,7 @@ class SecurityhubCommon(Evaluator):
 
         try:
             resp = self.shClient.get_finding_statistics_v2(GroupByRules=[{
-                'Filters': self.OPEN_EXPOSURE_FILTERS, 'GroupByField': 'severity'}])
+                'Filters': self._openExposureFilters(), 'GroupByField': 'severity'}])
         except botocore.exceptions.ClientError as e:
             self.results[key] = [0, f"Unable to evaluate ({self._errCode(e)})"]
             return
@@ -589,6 +603,15 @@ class SecurityhubCommon(Evaluator):
                     return a
         return None
 
+    def _aggregationRegion(self):
+        """Region of the first finding aggregator, read from its ARN
+        (arn:<partition>:securityhub:<region>:...); None when unknown."""
+        for a in self.aggregators:
+            parts = (a.get('FindingAggregatorArn') or '').split(':')
+            if len(parts) > 3 and parts[3]:
+                return parts[3]
+        return None
+
     def _checkShubNotCentrallyConfigured(self):
         key = 'shubNotCentrallyConfigured'
         if not self.enabled:
@@ -614,6 +637,14 @@ class SecurityhubCommon(Evaluator):
         conf = org.get('OrganizationConfiguration') or {}
         ctype = conf.get('ConfigurationType') or 'LOCAL'
         status = conf.get('Status')
+        ## AWS reports DISABLED while Security Hub CSPM declarative policies
+        ## (AWS Organizations) manage the organization. Those replace central
+        ## configuration and are the recommended way, so this is not a FAIL.
+        if status == 'DISABLED':
+            self.results[key] = [
+                0, "Central configuration is DISABLED, as AWS reports when Security "
+                   "Hub CSPM policies in AWS Organizations manage the organization"]
+            return
         if ctype != 'CENTRAL':
             self.results[key] = [
                 -1, f"Organization configuration type is {ctype} — each member "
@@ -622,10 +653,18 @@ class SecurityhubCommon(Evaluator):
         if status == 'PENDING':
             self.results[key] = [0, "Central configuration is still being set up (PENDING)"]
             return
-        if status in ('FAILED', 'DISABLED'):
+        if status == 'FAILED':
             self.results[key] = [
-                -1, f"Central configuration status is {status} — configuration "
+                -1, "Central configuration status is FAILED — configuration "
                     "policies are not being applied"]
+            return
+        ## Policy associations can only be listed from the home Region, which is
+        ## the finding aggregation Region. Elsewhere the call fails or says
+        ## nothing, so report INFO instead of a false "no policy" FAIL.
+        home = self._aggregationRegion()
+        if home and home != self.detail.get('_region'):
+            self.results[key] = [
+                0, f"Central configuration is managed from the home Region {home}"]
             return
 
         try:
