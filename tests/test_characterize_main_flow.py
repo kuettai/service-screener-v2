@@ -445,3 +445,59 @@ def test_no_credentials_at_account_info_exits_before_the_marker(env, monkeypatch
     assert e.value.code == 1
     assert 'cfnCreateStack' not in env.names()
     assert 'scan' not in env.names()
+
+
+def test_one_audit_marker_object_serves_every_account(env, monkeypatch):
+    # CfnTrail caches its stack name, so one object means one name for all accounts.
+    _crossAccounts(monkeypatch, True)
+    made = []
+
+    class Cfn:
+        def __init__(self):
+            made.append(self)
+
+        def boto3init(self, desc=None):
+            pass
+
+        def createStack(self):
+            env.events.append(('cfnCreateStack', id(self)))
+    monkeypatch.setattr(main, 'CfnTrail', Cfn)
+    _main(monkeypatch, '--crossAccounts', '1', '--regions', 'us-east-1', '--services', 's3')
+    assert len(made) == 1
+    assert [e[1] for e in env.events if e[0] == 'cfnCreateStack'] == [id(made[0])] * 2
+
+
+@pytest.mark.parametrize('loaded', [True, False])
+def test_suppress_file_is_loaded_after_config_init(env, monkeypatch, loaded):
+    paths = []
+
+    class Mgr:
+        def load_suppressions(self, path):
+            paths.append(path)
+            return loaded
+    monkeypatch.setattr(main, 'SuppressionsManager', Mgr)
+    _main(monkeypatch, *BASE, '--suppress_file', 'supp.json')
+    assert paths == ['supp.json']
+    assert isinstance(Config.get('suppressions_manager'), Mgr) is loaded
+
+
+def test_wrong_profile_exits_1_and_debug_reraises(env, monkeypatch, capsys):
+    def badSession(**k):
+        raise botocore.exceptions.ProfileNotFound(profile=k.get('profile_name'))
+    monkeypatch.setattr(main.boto3, 'Session', badSession)
+    with pytest.raises(SystemExit) as e:
+        _main(monkeypatch, *BASE, '--profile', 'nope')
+    assert e.value.code == 1
+    assert "Error: The config profile (nope) could not be found." in capsys.readouterr().err
+    with pytest.raises(botocore.exceptions.ProfileNotFound):
+        _main(monkeypatch, *BASE, '--profile', 'nope', '--debug', '1')
+
+
+@pytest.mark.parametrize('flag, want', [(None, True), ('1', False)])
+def test_content_enrichment_follows_the_ui_build_and_flag(env, monkeypatch, flag, want):
+    seen = []
+    monkeypatch.setattr(env.Gen, 'hasCloudscapeBuild', staticmethod(lambda: True))
+    monkeypatch.setattr(main, 'run_content_enrichment', lambda enable, cats, timeout, stat, ctx: seen.append((enable, cats, timeout)))
+    args = BASE + (('--disable-content-enrichment', flag) if flag else ())
+    _main(monkeypatch, *args)
+    assert seen == [(want, 'security-reliability,ai-ml-genai,best-practices', 30)]
