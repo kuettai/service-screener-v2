@@ -12,15 +12,18 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 - `PBMY` framework (opt-in, `--frameworks PBMY`): an AI-driven attack defence playbook view for Malaysia. 69 steps; 56 map to existing checks, and process or people steps are manual evidence rows. No new checks and no new AWS calls.
 - `framework_PBMY.kpi` in `api-full.json`, shown as "Key metrics" on the PBMY page of the Cloudscape report: open high severity findings, failed controls with a high finding, and IAM users with unused access keys, unused roles and unused console passwords, all counted from this report's findings. Open exposure findings show "Not evaluated" until a check reads them.
+- Security Hub: `shubOpenCriticalExposures` (S, H) counts open (New or In Progress) critical and high exposure findings in the new AWS Security Hub with `GetFindingStatisticsV2`. It reads counts per severity only. Regions without the new Security Hub or its Essentials plan report INFO.
+- Security Hub: `shubNotCentrallyConfigured` (S, M) flags a Security Hub CSPM delegated administrator whose organization uses local configuration, or central configuration with no configuration policy applied. Declarative policies (central configuration DISABLED), linked Regions and non-administrator accounts report INFO.
+
+### Changed
+
+- Internal: `main()` in `main.py` is split into small named steps (`parseOptions`, `initConfig`, `defaultSession`, `resolveAccounts`, `resolveScope`, `loadAccountInfo`, `createAuditMarker`, `scanAndReport`, `packageOutput` and others), run in the same order as before. CLI flags, messages, exit codes and report output do not change.
+- Internal: `run_check.py` (`utils/CheckRunner`) now builds each service with the same per-region step as the full scan, `Screener.prepareServiceRegion`, and the unused `GLOBALRESOURCES_<service>` code in `Screener.scanByService` is gone. Report output does not change.
+- Internal: `services/Reporter.py` and the MCP server's fallback cache (`usecases/mcp/mcp_server/cache.py`) read `__fork/` through `utils/ForkResults.py`. The MCP fallback cache no longer lists `api.json` or `CustomPage.*.json` as services, and lists services in sorted order. A `__fork/` that holds only those files now counts as no scan results.
 
 ### Fixed
 
 - `s3` `MacieToEnable` and `guardduty` `detectiveNotEnabled` no longer advise Macie or Detective in a Region that does not offer them (ap-southeast-5 today). botocore's endpoint data decides, with no AWS call. The other Macie checks record "Macie is not offered in this Region" there.
-
-### Changed
-
-- Internal: `run_check.py` (`utils/CheckRunner`) now builds each service with the same per-region step as the full scan, `Screener.prepareServiceRegion`, and the unused `GLOBALRESOURCES_<service>` code in `Screener.scanByService` is gone. Report output does not change.
-- Internal: `services/Reporter.py` and the MCP server's fallback cache (`usecases/mcp/mcp_server/cache.py`) read `__fork/` through `utils/ForkResults.py`. The MCP fallback cache no longer lists `api.json` or `CustomPage.*.json` as services, and lists services in sorted order. A `__fork/` that holds only those files now counts as no scan results.
 
 ## 2.7.0 - 2026-12-21
 
