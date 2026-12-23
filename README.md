@@ -1,14 +1,14 @@
 # Service Screener
 
-**A free, read-only health check for your AWS account: 1,388 best-practice checks across 58 services, run from AWS CloudShell in minutes.**
+**A free, read-only health check for your AWS account: 1,390 best-practice checks across 58 services, run from AWS CloudShell in minutes.**
 
-Service Screener scans your AWS account and tells you what to fix first. It calls read-only `describe`, `get` and `list` APIs and writes one offline HTML report. Findings are sorted by the 5 Well-Architected pillars: Security, Reliability, Operational Excellence, Performance Efficiency and Cost Optimization. They are also mapped to 13 frameworks: CIS AWS Foundations, NIST SP 800-53, SOC 2, AWS FTR, AWS Startup Security Baseline (SSB), Well-Architected Security Pillar (WAFS, WAFS2027 preview), Agentic AI Lens (AAIL), AWS SPIP, MSR, BNM RMiT, RBI and IRDAI. The report stays on your computer. [Sample report](docs/sample-report/README.md) · [Trust and safety](#trust-and-safety) · [IAM](docs/iam/README.md)
+Service Screener scans your AWS account and tells you what to fix first. It calls read-only `describe`, `get` and `list` APIs and writes one offline HTML report. Findings are sorted by the 5 Well-Architected pillars: Security, Reliability, Operational Excellence, Performance Efficiency and Cost Optimization. They are also mapped to 14 frameworks: CIS AWS Foundations, NIST SP 800-53, SOC 2, AWS FTR, AWS Startup Security Baseline (SSB), Well-Architected Security Pillar (WAFS, WAFS2027 preview), Agentic AI Lens (AAIL), AWS SPIP, MSR, BNM RMiT, RBI, IRDAI and PBMY. Some are opt-in with `--frameworks`: WAFS2027, SOC 2, AAIL, IRDAI and PBMY (steps to defend against AI-driven attacks, for customers in Malaysia). The report stays on your computer. [Sample report](docs/sample-report/README.md) · [Trust and safety](#trust-and-safety) · [IAM](docs/iam/README.md)
 
 | Who it's for | What they get |
 |---|---|
 | AWS Solutions Architects and Partners | Pre-work for a Well-Architected Review, FTR or migration evaluation (MPE), with an optional [WA Tool export](#well-architected-tool-integration) |
 | Customer cloud and platform teams | A fix list per service and pillar; run it on a timer with the [scheduler](usecases/scheduler/README.md), or ask an AI assistant about it through the [MCP server](usecases/mcp/README.md) |
-| Security, risk and audit teams | Findings mapped to CIS, NIST, SOC 2 and regional rules (RMiT, RBI, IRDAI, PBMY), plus a CloudTrail record of who ran each scan and when |
+| Security, risk and audit teams | Findings mapped to CIS, NIST, SOC 2 and regional rules (RMiT, RBI, IRDAI), plus a CloudTrail record of who ran each scan and when |
 
 **Start in 3 commands.** In [AWS CloudShell](https://docs.aws.amazon.com/cloudshell/latest/userguide/getting-started.html#launch-region-shell), signed in with the [permissions below](#prerequisites):
 <!-- Same commands as "Installing service-screener V2" below; change both together. -->
@@ -63,7 +63,7 @@ The best practices and security insights come from AWS blog RSS feeds, fetched d
 ### Standard Features (Always Enabled):
 - **⚡ Concurrent Mode**: Parallel check execution for better performance (use `--sequential` to disable)
 - **📊 Enhanced TA Data**: Advanced Trusted Advisor data generation
-- **🔍 Comprehensive Scanning**: All AWS services with Well-Architected best practices (1,388 checks across 58 services, including 125 checks that cover Prowler security checks missing before)
+- **🔍 Comprehensive Scanning**: All AWS services with Well-Architected best practices (1,390 checks across 58 services, including 125 checks that cover Prowler security checks missing before)
 
 ## Overview
 Service Screener is a tool that runs automated checks on AWS environments and provides recommendations based on AWS and community best practices. 

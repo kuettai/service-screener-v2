@@ -277,8 +277,12 @@
             ]
         },
         "9.": {
-            "1 No users flagged with a leaked key": [],
-            "2 No open abuse or security notices": [],
+            "1 No users flagged with a leaked key": [
+                "iam.iamCompromisedKeyQuarantined"
+            ],
+            "2 No open abuse or security notices": [
+                "iam.healthOpenAbuseEvents"
+            ],
             "3 Incident steps ready": []
         },
         "10.": {
