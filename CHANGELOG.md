@@ -8,6 +8,15 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 ## [Unreleased]
 
+### Added
+
+- `PBMY` framework (opt-in, `--frameworks PBMY`): an AI-driven attack defence playbook view for Malaysia. 69 steps; 56 map to existing checks, and process or people steps are manual evidence rows. No new checks and no new AWS calls.
+- `framework_PBMY.kpi` in `api-full.json`, shown as "Key metrics" on the PBMY page of the Cloudscape report: open high severity findings, failed controls with a high finding, and IAM users with unused access keys, unused roles and unused console passwords, all counted from this report's findings. Open exposure findings show "Not evaluated" until a check reads them.
+
+### Fixed
+
+- `s3` `MacieToEnable` and `guardduty` `detectiveNotEnabled` no longer advise Macie or Detective in a Region that does not offer them (ap-southeast-5 today). botocore's endpoint data decides, with no AWS call. The other Macie checks record "Macie is not offered in this Region" there.
+
 ### Changed
 
 - Internal: `run_check.py` (`utils/CheckRunner`) now builds each service with the same per-region step as the full scan, `Screener.prepareServiceRegion`, and the unused `GLOBALRESOURCES_<service>` code in `Screener.scanByService` is gone. Report output does not change.

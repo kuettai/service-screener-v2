@@ -8,7 +8,7 @@ Service Screener scans your AWS account and tells you what to fix first. It call
 |---|---|
 | AWS Solutions Architects and Partners | Pre-work for a Well-Architected Review, FTR or migration evaluation (MPE), with an optional [WA Tool export](#well-architected-tool-integration) |
 | Customer cloud and platform teams | A fix list per service and pillar; run it on a timer with the [scheduler](usecases/scheduler/README.md), or ask an AI assistant about it through the [MCP server](usecases/mcp/README.md) |
-| Security, risk and audit teams | Findings mapped to CIS, NIST, SOC 2 and regional rules (RMiT, RBI, IRDAI), plus a CloudTrail record of who ran each scan and when |
+| Security, risk and audit teams | Findings mapped to CIS, NIST, SOC 2 and regional rules (RMiT, RBI, IRDAI, PBMY), plus a CloudTrail record of who ran each scan and when |
 
 **Start in 3 commands.** In [AWS CloudShell](https://docs.aws.amazon.com/cloudshell/latest/userguide/getting-started.html#launch-region-shell), signed in with the [permissions below](#prerequisites):
 <!-- Same commands as "Installing service-screener V2" below; change both together. -->
