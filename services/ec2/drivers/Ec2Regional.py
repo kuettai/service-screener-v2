@@ -262,9 +262,9 @@ class Ec2Regional(Evaluator):
         endpoint = acct.get('HttpEndpoint')
         hopLimit = acct.get('HttpPutResponseHopLimit')
         enforced = acct.get('HttpTokensEnforced')
-        ## botocore models ManagedBy inside AccountLevel (the user guide's example
-        ## prints it beside AccountLevel; botocore would drop it there).
-        managedBy = acct.get('ManagedBy')
+        ## botocore and the API reference put ManagedBy inside AccountLevel; the
+        ## user guide's example prints it beside AccountLevel, so read both.
+        managedBy = acct.get('ManagedBy') or resp.get('ManagedBy')
         suffix = f" (managed by {managedBy})" if managedBy else ''
 
         if endpoint == 'disabled':

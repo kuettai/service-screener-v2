@@ -361,6 +361,17 @@ def test_imds_neither_required_nor_enforced_names_both():
     assert msg.endswith('(managed by declarative-policy)')
 
 
+def test_imds_managed_by_beside_account_level_is_read():
+    # The user guide prints ManagedBy beside AccountLevel; botocore models it inside.
+    # Stubber validates against the model, so replace the call on the client.
+    ec2 = _client('ec2')
+    ec2.get_instance_metadata_defaults = lambda: {
+        'AccountLevel': {'HttpTokens': 'required', 'HttpTokensEnforced': 'enabled'},
+        'ManagedBy': 'declarative-policy'}
+    res = _run(Ec2Regional(ec2), '_checkEc2ImdsDefaultNotRequired')['ec2ImdsDefaultNotRequired']
+    assert res == [1, 'HttpTokens=required, HttpTokensEnforced=enabled (managed by declarative-policy)']
+
+
 def test_imds_enforced_but_hop_limit_too_high_flagged():
     assert _imds({'HttpTokens': 'required', 'HttpTokensEnforced': 'enabled', 'HttpPutResponseHopLimit': 5}) == \
         [-1, 'HttpPutResponseHopLimit=5 (>2)']

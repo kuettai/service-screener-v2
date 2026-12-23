@@ -1437,7 +1437,7 @@
 	},
 	"ec2ImdsDefaultNotRequired": {
 		"category": "S",
-		"^description": "IMDSv2 not required by default: in {$COUNT} region(s) the account-level instance metadata defaults do not set HttpTokens=required, do not enforce IMDSv2 (HttpTokensEnforced is not enabled), or set a hop limit above 2, so new instances can be launched with IMDSv1. Set the account default to require IMDSv2 and turn on IMDSv2 enforcement so a launch that asks for IMDSv1 is refused. When the defaults are managed by a declarative policy, change the policy instead. Existing instances are covered by EC2IMDSv2.",
+		"^description": "IMDSv2 not required by default: in {$COUNT} region(s) the account-level instance metadata defaults do not set HttpTokens=required, do not enforce IMDSv2 (HttpTokensEnforced is not enabled), or set a hop limit above 2, so new instances can be launched with IMDSv1. Set the account default to require IMDSv2 and turn on IMDSv2 enforcement so a launch that asks for IMDSv1 is refused. Fix in each flagged region: aws ec2 modify-instance-metadata-defaults --region <region> --http-tokens required --http-tokens-enforced enabled. Risk: once enforced, any launch that does not require IMDSv2 (in the launch request, launch template, AMI or account default) fails, and IMDSv1 cannot be turned back on for existing instances that have it off, so move workloads and AMIs that still use IMDSv1 to IMDSv2 first. When the defaults are managed by a declarative policy, change the policy instead. Existing instances are covered by EC2IMDSv2.",
 		"downtime": 0,
 		"slowness": 0,
 		"additionalCost": 0,
