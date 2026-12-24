@@ -108,7 +108,8 @@ def test_sso_checks_account_instance_not_applicable(emu):
     """The emulator only provides an account instance of IAM Identity Center
     (permission-set APIs return ValidationException): checks must say so
     instead of passing. Flag/fix cycles are in the Stubber test."""
-    for check in ('ssoAssignmentsToIndividualUsers', 'ssoPermissionSetOverprivileged'):
+    for check in ('ssoAssignmentsToIndividualUsers', 'ssoPermissionSetOverprivileged',
+                  'ssoPermissionSetFullAdmin', 'ssoPermissionSetUnused', 'ssoManagedFromManagementAccount'):
         res = runCheck(emu, 'iam', check, RES)
         assert res.statuses() == {RES: 0}, (check, res.results)
         assert 'account instance' in res.results[RES][check][1]

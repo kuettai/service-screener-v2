@@ -199,7 +199,10 @@
                 "iam.hasExternalIdentityProvider",
                 "iam.ssoUsersNotScimProvisioned",
                 "iam.ssoAssignmentsToIndividualUsers",
-                "iam.ssoPermissionSetOverprivileged"
+                "iam.ssoPermissionSetOverprivileged",
+                "iam.ssoPermissionSetFullAdmin",
+                "iam.ssoPermissionSetUnused",
+                "iam.ssoManagedFromManagementAccount"
             ],
             "1b Phishing-resistant MFA": [],
             "2 Workloads use roles, not user keys": [

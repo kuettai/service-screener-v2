@@ -1478,7 +1478,8 @@ class IamAccount(IamCommon):
     # i.e. the management or Identity Center delegated administrator account.
     # ------------------------------------------------------------------ #
     MAX_SSO_SESSION_SECONDS = 8 * 3600
-    ADMIN_MANAGED_POLICY_ARN = 'arn:aws:iam::aws:policy/AdministratorAccess'
+    # Any partition (aws, aws-cn, aws-us-gov).
+    ADMIN_MANAGED_POLICY_SUFFIX = ':iam::aws:policy/AdministratorAccess'
 
     def _ssoOrgInstances(self, key, orgOnly=True):
         """Organization instances (or any instance when orgOnly is False), or
@@ -1546,7 +1547,12 @@ class IamAccount(IamCommon):
     def _inlineIsAdmin(doc):
         """Reason string when an inline policy grants admin-equivalent access
         on Resource "*" (Allow *, Allow NotAction ..., or Allow iam:*), else
-        None. Informational only (see _checkSsoPermissionSetOverprivileged)."""
+        None. 'inline Allow *:*' is full admin (see _checkSsoPermissionSetFullAdmin);
+        the other two are reported there as INFO only. Every statement is
+        read, so a full-admin statement after a near-admin one still counts
+        as full admin. Conditions, NotResource and Deny statements are not
+        evaluated."""
+        found = []
         for s in statements(doc):
             if s.get('Effect') != 'Allow':
                 continue
@@ -1555,26 +1561,24 @@ class IamAccount(IamCommon):
             if '*' not in [str(r) for r in res]:
                 continue
             if 'NotAction' in s:
-                return 'inline Allow NotAction'
+                found.append('inline Allow NotAction')
+                continue
             acts = s.get('Action', [])
             acts = [str(a).lower() for a in (acts if isinstance(acts, list) else [acts])]
             if any(a in ('*', '*:*') for a in acts):
                 return 'inline Allow *:*'
             if 'iam:*' in acts:
-                return 'inline Allow iam:*'
-        return None
+                found.append('inline Allow iam:*')
+        return found[0] if found else None
 
     def _checkSsoPermissionSetOverprivileged(self):
-        """FAIL on SessionDuration > PT8H. Admin-level permission sets
-        (AdministratorAccess, or an inline Allow *:* / NotAction / iam:* on *)
-        are reported as INFO only: nearly every organization legitimately has
-        one. Customer-managed policy references live in each member account
-        and are not inspected."""
+        """FAIL on SessionDuration > PT8H. Admin-level permission sets are
+        reported by _checkSsoPermissionSetFullAdmin, not here."""
         key = 'ssoPermissionSetOverprivileged'
         insts = self._ssoOrgInstances(key)
         if insts is None:
             return
-        longSessions, admins, errors, count = [], [], [], 0
+        longSessions, errors, count = [], [], 0
         for inst in insts:
             for psArn in inst['PermissionSets']:
                 count += 1
@@ -1587,10 +1591,33 @@ class IamAccount(IamCommon):
                 secs = parseIsoDuration(dur)
                 if secs is not None and secs > self.MAX_SSO_SESSION_SECONDS:
                     longSessions.append('{}: SessionDuration {}'.format(name, dur))
+        if longSessions:
+            self.results[key] = [-1, self._detail(['Session longer than 8 hours: ' + l for l in longSessions])]
+        elif errors:
+            self.results[key] = [0, 'Unable to evaluate ({})'.format(errors[0])]
+        else:
+            self.results[key] = [1, '{} permission set(s): none allow a session longer than 8 hours'.format(count)]
+
+    def _checkSsoPermissionSetFullAdmin(self):
+        """FAIL when a permission set grants full admin: the AWS managed
+        AdministratorAccess policy, or an inline Allow * (or *:*) on
+        Resource *. Inline Allow NotAction / iam:* on * is near-admin and is
+        listed in the detail (INFO when it is the only finding).
+        Customer-managed policy references live in each member account and
+        are not inspected."""
+        key = 'ssoPermissionSetFullAdmin'
+        insts = self._ssoOrgInstances(key)
+        if insts is None:
+            return
+        admins, nearAdmins, errors, count = [], [], [], 0
+        for inst in insts:
+            for psArn in inst['PermissionSets']:
+                count += 1
+                name = self._psName(inst, psArn)
                 mps, err = self.ssoData.managedPolicies(inst, psArn)
                 if err:
                     errors.append(err)
-                elif any(m.get('Arn') == self.ADMIN_MANAGED_POLICY_ARN for m in mps):
+                elif any(str(m.get('Arn', '')).endswith(self.ADMIN_MANAGED_POLICY_SUFFIX) for m in mps):
                     admins.append('{} (AdministratorAccess)'.format(name))
                     continue
                 raw, err = self.ssoData.inlinePolicy(inst, psArn)
@@ -1603,20 +1630,80 @@ class IamAccount(IamCommon):
                     except ValueError:
                         doc = None
                     reason = self._inlineIsAdmin(doc)
-                    if reason:
+                    if reason == 'inline Allow *:*':
                         admins.append('{} ({})'.format(name, reason))
-        adminNote = 'Admin-level permission set(s) ({}): {}'.format(len(admins), ', '.join(admins)) if admins else ''
-        if longSessions:
-            lines = ['Session longer than 8 hours: ' + l for l in longSessions] + ([adminNote] if adminNote else [])
+                    elif reason:
+                        nearAdmins.append('{} ({})'.format(name, reason))
+        nearNote = 'Near-admin permission set(s) to review: {}'.format(', '.join(nearAdmins)) if nearAdmins else ''
+        if admins:
+            lines = ['{} permission set(s) grant full admin. Keep full admin to a small, group-based, '
+                     'break-glass audience and use job-scoped permission sets for daily work:'.format(len(admins))]
+            lines += admins + ([nearNote] if nearNote else [])
+            if errors:
+                lines.append('Unable to read {} policy list(s) ({})'.format(len(errors), errors[0]))
             self.results[key] = [-1, self._detail(lines)]
         elif errors:
             self.results[key] = [0, 'Unable to evaluate ({})'.format(errors[0])]
-        elif admins:
-            self.results[key] = [0, 'INFO: {}. Ensure these are limited to a small, group-based audience.'.format(adminNote)]
+        elif nearAdmins:
+            self.results[key] = [0, 'INFO: no full admin permission set. {}'.format(nearNote)]
         else:
-            self.results[key] = [1, '{} permission set(s): none allow a session longer than 8 hours or attach '
-                                    'AdministratorAccess / an admin-equivalent inline policy (customer-managed policy '
-                                    'references are not inspected)'.format(count)]
+            self.results[key] = [1, '{} permission set(s): none attach AdministratorAccess or an inline Allow * on * '
+                                    '(customer-managed policy references are not inspected)'.format(count)]
+
+    def _checkSsoPermissionSetUnused(self):
+        """FAIL when a permission set is provisioned to no account."""
+        key = 'ssoPermissionSetUnused'
+        insts = self._ssoOrgInstances(key)
+        if insts is None:
+            return
+        unused, errors, count = [], [], 0
+        for inst in insts:
+            for psArn in inst['PermissionSets']:
+                count += 1
+                accounts, err = self.ssoData.provisionedAccounts(inst, psArn)
+                if err:
+                    errors.append(err)
+                elif not accounts:
+                    unused.append(self._psName(inst, psArn))
+        if unused:
+            lines = ['{} permission set(s) are provisioned to no account. Delete them, or note why they are kept:'.format(
+                len(unused))] + unused
+            if errors:
+                lines.append('Unable to read {} account list(s) ({})'.format(len(errors), errors[0]))
+            self.results[key] = [-1, self._detail(lines)]
+        elif errors:
+            self.results[key] = [0, 'Unable to evaluate ({})'.format(errors[0])]
+        else:
+            self.results[key] = [1, '{} permission set(s): all are provisioned to at least one account'.format(count)]
+
+    def _checkSsoManagedFromManagementAccount(self):
+        """Management account only. FAIL when the Identity Center
+        organization instance is visible and no delegated administrator is
+        registered for sso.amazonaws.com. Read errors are never a FAIL."""
+        key = 'ssoManagedFromManagementAccount'
+        if not self._orgPrecondition(key):
+            return
+        if not self.orgData.isManagementAccount():
+            self.results[key] = [0, 'Not evaluable from member account']
+            return
+        insts = self._ssoOrgInstances(key)
+        if insts is None:
+            return
+        try:
+            admins = []
+            for page in self.orgClient.get_paginator('list_delegated_administrators').paginate(
+                    ServicePrincipal='sso.amazonaws.com'):
+                admins.extend(page.get('DelegatedAdministrators', []))
+        except botocore.exceptions.ClientError as e:
+            self.results[key] = self.orgData.notEvaluable(e.response['Error']['Code'])
+            return
+        regions = ', '.join(sorted({i['Region'] for i in insts}))
+        if not admins:
+            self.results[key] = [-1, 'IAM Identity Center organization instance ({}) has no delegated administrator. '
+                                     'Identity Center is administered from the management account.'.format(regions)]
+            return
+        self.results[key] = [1, 'Identity Center delegated administrator: {}'.format(
+            ', '.join('{} ({})'.format(a.get('Name', ''), a.get('Id')) for a in admins))]
 
     def _checkSsoUsersNotScimProvisioned(self):
         """FAIL only when an identity store mixes externally provisioned users

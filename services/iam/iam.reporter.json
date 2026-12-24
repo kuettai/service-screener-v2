@@ -1527,7 +1527,7 @@
 	},
 	"ssoPermissionSetOverprivileged": {
 		"category": "S",
-		"^description": "IAM Identity Center permission sets allow sessions longer than 8 hours. Long sessions keep credentials valid long after work is done and increase the impact of a stolen session. The detail also lists admin-level permission sets (AdministratorAccess, or an inline policy allowing *:*, NotAction or iam:* on all resources; customer-managed policy references are not inspected) so their audience can be reviewed.",
+		"^description": "IAM Identity Center permission sets allow sessions longer than 8 hours. Long sessions keep credentials valid long after work is done and increase the impact of a stolen session. Set the session duration of each permission set to 8 hours or less.",
 		"shortDesc": "Shorten Identity Center session durations",
 		"criticality": "L",
 		"downtime": 0,
@@ -1541,6 +1541,56 @@
 		"remediation": null,
 		"remediation_risk": null,
 		"remediation_doc": "https://docs.aws.amazon.com/singlesignon/latest/userguide/howtosessionduration.html"
+	},
+	"ssoPermissionSetFullAdmin": {
+		"category": "S",
+		"^description": "IAM Identity Center permission sets grant full administrator access: the AWS managed AdministratorAccess policy, or an inline policy that allows * on all resources. Everyone assigned such a permission set can do anything in every account it is provisioned to. Keep full admin to a small, group-based break-glass audience and give daily work permission sets scoped to the job. The detail also lists near-admin inline policies (NotAction or iam:* on all resources). Customer-managed policy references are not inspected.",
+		"shortDesc": "Limit full-admin Identity Center permission sets",
+		"criticality": "M",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 0,
+		"needFullTest": 0,
+		"ref": [
+			"[Permission sets]<https://docs.aws.amazon.com/singlesignon/latest/userguide/permissionsetsconcept.html>",
+			"[Security best practices in IAM: least privilege]<https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html>"
+		],
+		"remediation": null,
+		"remediation_risk": null,
+		"remediation_doc": "https://docs.aws.amazon.com/singlesignon/latest/userguide/permissionsetsconcept.html"
+	},
+	"ssoPermissionSetUnused": {
+		"category": "S",
+		"^description": "IAM Identity Center permission sets are provisioned to no AWS account. Unused permission sets add clutter to access reviews and can be assigned later by mistake without anyone checking what they allow. Delete permission sets nobody needs, or record why they are kept.",
+		"shortDesc": "Delete unused Identity Center permission sets",
+		"criticality": "L",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 0,
+		"needFullTest": 0,
+		"ref": [
+			"[Delete permission sets]<https://docs.aws.amazon.com/singlesignon/latest/userguide/howtodeletepermissionset.html>",
+			"[Permission sets]<https://docs.aws.amazon.com/singlesignon/latest/userguide/permissionsetsconcept.html>"
+		],
+		"remediation": null,
+		"remediation_risk": null,
+		"remediation_doc": "https://docs.aws.amazon.com/singlesignon/latest/userguide/howtodeletepermissionset.html"
+	},
+	"ssoManagedFromManagementAccount": {
+		"category": "S",
+		"^description": "IAM Identity Center is administered from the organization management account: no delegated administrator is registered for Identity Center. Register a member account as the Identity Center delegated administrator so daily Identity Center work (users, groups, permission sets, assignments) is not done from the management account, which should be used as little as possible.",
+		"shortDesc": "Register an Identity Center delegated administrator",
+		"criticality": "L",
+		"downtime": 0,
+		"slowness": 0,
+		"additionalCost": 0,
+		"needFullTest": 0,
+		"ref": [
+			"[Delegated administration]<https://docs.aws.amazon.com/singlesignon/latest/userguide/delegated-admin.html>"
+		],
+		"remediation": null,
+		"remediation_risk": null,
+		"remediation_doc": "https://docs.aws.amazon.com/singlesignon/latest/userguide/delegated-admin.html"
 	},
 	"thirdPartyRoleNoExternalId": {
 		"category": "S",

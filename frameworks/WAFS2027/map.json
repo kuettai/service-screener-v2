@@ -16,7 +16,8 @@
                 "iam.hasSSORoles",
                 "iam.orgMgmtAccountHostsWorkloads",
                 "iam.orgOuStructureFlat",
-                "iam.rootMfaActive"
+                "iam.rootMfaActive",
+                "iam.ssoManagedFromManagementAccount"
             ],
             "FND01-BP02 Establish ownership for billing, security, and operations": [
                 "cloudformation.cfnNoTags",
@@ -94,6 +95,7 @@
                 "iam.consoleLastAccess365",
                 "iam.consoleLastAccess90",
                 "iam.groupEmptyUsers",
+                "iam.ssoPermissionSetUnused",
                 "iam.ssoUsersNotScimProvisioned",
                 "iam.unusedRole",
                 "iam.userNoActivity90days",
@@ -114,6 +116,7 @@
                 "iam.roleAgentCoreFullAccess",
                 "iam.roleBedrockFullAccess",
                 "iam.roleSageMakerFullAccess",
+                "iam.ssoPermissionSetFullAdmin",
                 "iam.ssoPermissionSetOverprivileged",
                 "iam.userNotUsingGroup",
                 "iam.wildcardActionsDetection"
