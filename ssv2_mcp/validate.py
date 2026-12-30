@@ -2,12 +2,14 @@
 reaches boto3, a file path or the store. No value may start with '-'."""
 import re
 
+# \Z, not $: '$' also matches before a trailing newline ('us-east-1\n').
+# [0-9], not \d: '\d' also matches non-ASCII digits ('０００...').
 # AWS profile names: letters, digits and _+=,.@- ; never a leading '-'.
-PROFILE_RE = re.compile(r'^[A-Za-z0-9_+=,.@][A-Za-z0-9_+=,.@-]{0,127}$')
-ACCOUNT_RE = re.compile(r'^\d{12}$')
+PROFILE_RE = re.compile(r'^[A-Za-z0-9_+=,.@][A-Za-z0-9_+=,.@-]{0,127}\Z')
+ACCOUNT_RE = re.compile(r'^[0-9]{12}\Z')
 # us-east-1, ap-southeast-5, us-gov-west-1, eu-isoe-west-1
-REGION_RE = re.compile(r'^[a-z]{2}(-[a-z]+)+-\d{1,2}$')
-NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_]{0,127}$')
+REGION_RE = re.compile(r'^[a-z]{2}(-[a-z]+)+-[0-9]{1,2}\Z')
+NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_]{0,127}\Z')
 GLOBAL = 'GLOBAL'
 
 

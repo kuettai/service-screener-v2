@@ -21,6 +21,10 @@ class ReportError(ValueError):
 
 def _candidates(path: Path):
     if path.is_file():
+        # Only report files: a client cannot make the server parse any JSON
+        # file the user can read (token caches and the like).
+        if path.name != 'api-full.json' and not (path.suffix.lower() == '.zip' and zipfile.is_zipfile(path)):
+            raise ReportError(f'{path} is not a report: pass an api-full.json, a report folder or an output.zip.')
         return [path]
     found = []
     for pattern in ('api-full.json', '*/api-full.json', 'aws/*/api-full.json', 'adminlte/aws/*/api-full.json'):

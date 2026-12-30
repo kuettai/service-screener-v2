@@ -59,6 +59,14 @@ P_PAGE = {
 }
 
 
+def _humanize(seconds):
+    """Stage-1 get_scan_status cache_age_human."""
+    for size, unit in ((86400, 'd'), (3600, 'h'), (60, 'm')):
+        if seconds >= size:
+            return f'{int(seconds / size)}{unit} ago'
+    return f'{int(seconds)}s ago'
+
+
 def _schema(*parts, required=None, **extra):
     props = {}
     for p in parts:
@@ -444,6 +452,14 @@ class Handlers:
     # --- deprecated aliases ----------------------------------------------
 
     @staticmethod
+    def _old_times(view):
+        """Stage-1 'scanned_at' and 'cache_age_seconds': the oldest result in the view."""
+        times = [c['scanned_at'] for c in view.coverage if c.get('scanned_at')]
+        ages = [c['age_seconds'] for c in view.coverage if c.get('age_seconds') is not None]
+        return {'scanned_at': min(times, default=None),
+                'cache_age_seconds': round(max(ages)) if ages else None}
+
+    @staticmethod
     def _old_row(r):
         return {'service': r['service'], 'region': r['region'], 'resource_id': r['resource'], 'check': r['rule'],
                 'severity': r['severity'], 'pillar': r['pillar'], 'status': 'FAIL', 'description': r['short_desc']}
@@ -483,14 +499,49 @@ class Handlers:
         regs = validate.regions(args.get('regions'))
         prof = validate.profile(args.get('profile'))
         res = await self.engine.ensure(svcs, regs, prof, None, 0, True, 0)
+        # get_scan_status reports on this batch, as stage 1 did for its main.py run.
+        self._last_run = [(res['account'], i['region'], i['service'], None) for i in res['items']]
         out = {'status': 'started', 'message': 'Scans run in the background, one service at a time. Poll get_scan_status.',
-               'account': res['account'], 'services': svcs, 'scans': len(res['items'])}
+               'account': res['account'], 'services': svcs, 'scans': len(res['items']),
+               # stage-1 keys; there is no main.py process now, so no pid
+               'pid': None, 'services_to_scan': svcs, 'estimated_seconds': 5 * len(res['items'])}
         if args.get('frameworks'):
             out['note'] = 'frameworks is ignored: ask framework_status instead.'
         return out
 
     async def get_scan_status(self, args):
-        return await self.scan_status(args)
+        """scan_status plus the stage-1 keys: 'running' (progress of the last
+        run_scan), 'completed' / 'failed' once that batch is over, else 'idle'
+        with the cache age and a recommendation."""
+        out = await self.scan_status(args)
+        batch = [self.engine.jobs[k] for k in getattr(self, '_last_run', []) if k in self.engine.jobs]
+        done = [j['service'] for j in batch if j['state'] in ('done', 'failed')]
+        if self.engine.busy():
+            pending = [j['service'] for j in batch if j['state'] in ('queued', 'running')]
+            pct = round(100 * len(done) / len(batch)) if batch else 0
+            out.update(status='running', progress=f'{len(done)}/{len(batch)} services' if batch else None,
+                       progress_percent=pct if batch else None, completed_services=done,
+                       remaining_services=pending,
+                       hint='Scans are still running. Check back in 10-30 seconds.')
+            return out
+        if batch:
+            failed = [j for j in batch if j['state'] == 'failed']
+            if len(failed) == len(batch):
+                out.update(status='failed', error=failed[0].get('error'))
+            else:
+                out.update(status='completed', message='Scan completed successfully' if not failed else
+                           f'Scan completed; {len(failed)} service(s) failed: see recent.',
+                           services_scanned=len(batch) - len(failed),
+                           failed_services=[j['service'] for j in failed])
+            return out
+        ages = [c['age_seconds'] for c in out['coverage'] if c['age_seconds'] is not None]
+        age = round(max(ages)) if ages else None
+        out.update(source=out['store'] if out['coverage'] else None, cache_age_seconds=age,
+                   cache_age_human=_humanize(age) if age is not None else None,
+                   recommendation=('No scan results found. Run a scan to get started.' if age is None else
+                                   'Results are fresh.' if age < 86400 else
+                                   'Consider re-scanning — results are over 24 hours old.'))
+        return out
 
     async def get_findings(self, args):
         status = args.get('status')
@@ -511,7 +562,7 @@ class Handlers:
             rows = [r for r in rows if r['pillar'].lower() == str(args['pillar']).lower()]
         limit = args.get('limit', 50)
         limit = limit if isinstance(limit, int) and 0 <= limit <= MAX_LIMIT else 50
-        return {'scanned_at': min((c['scanned_at'] for c in view.coverage if c['scanned_at']), default=None),
+        return {**self._old_times(view),
                 'total_findings': len(rows), 'returned': len(rows[:limit]), 'findings': rows[:limit]}
 
     async def get_summary(self, args):
@@ -523,7 +574,7 @@ class Handlers:
             return {'status': 'no_scan_results', 'message': 'No scan results found. Run a scan first using the scan tool.'}
         s = results.summary(view.rows)
         s['by_pillar'] = results._count(view.rows, 'pillar')
-        return s
+        return {**self._old_times(view), **s}
 
     async def _old_view(self, args):
         view, _, _ = await self._view({}, may_scan=False)
@@ -545,7 +596,7 @@ class Handlers:
             pillars[p] = {'description': desc, 'total_findings': len(rows),
                           'by_severity': results._count(rows, 'severity'),
                           'top_services': dict(list(results._count(rows, 'service').items())[:5])}
-        out = {'total_findings': len(view.rows), 'pillars': pillars}
+        out = {'scanned_at': self._old_times(view)['scanned_at'], 'total_findings': len(view.rows), 'pillars': pillars}
         if scans is not None:
             out['scans'] = {'complete': scans['complete'], 'items': scans['items']}
         return out
@@ -560,7 +611,8 @@ class Handlers:
         rows.sort(key=lambda r: catalog.SEVERITY_RANK.get(r['severity'], 9))
         limit = args.get('limit', 30)
         limit = limit if isinstance(limit, int) and 0 <= limit <= MAX_LIMIT else 30
-        return {'pillar': pillar, 'description': PILLAR_DESCRIPTIONS[pillar], 'total_findings': len(rows),
+        return {'pillar': pillar, 'description': PILLAR_DESCRIPTIONS[pillar],
+                'scanned_at': self._old_times(view)['scanned_at'], 'total_findings': len(rows),
                 'returned': min(limit, len(rows)), 'findings': rows[:limit]}
 
     async def get_security_risks(self, args):

@@ -152,6 +152,8 @@ The stack stays after the server stops. Clean up: see the root [AGENTS.md](../AG
   framework names. No value that starts with `-` is accepted.
 - The store holds resource names and findings. Its files are owner-only (0600).
   Delete `~/.ssv2/mcp/` when you are done.
+- `load_report` reads only files named `api-full.json` and `.zip` files (or a report
+  folder); it refuses any other file.
 - `remediation_plan` and `explain_finding` print commands. The server never runs them.
 
 ## Verify

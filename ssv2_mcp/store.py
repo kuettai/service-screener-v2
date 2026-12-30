@@ -66,8 +66,20 @@ def get(account, region, service, prev=False):
     return _read(_path(account, region, service, prev))
 
 
+def _mkdirs(path: Path):
+    """mkdir -p with 0700 on every folder it makes. mkdir(parents=True) gives
+    the parents the umask mode (often 0755), so the account and region folder
+    names would be readable by other users. Existing folders are left alone."""
+    missing = []
+    while not path.exists():
+        missing.append(path)
+        path = path.parent
+    for d in reversed(missing):
+        d.mkdir(mode=0o700, exist_ok=True)
+
+
 def _write(path: Path, rec: dict):
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    _mkdirs(path.parent)
     # Findings name real resources: owner-only files, written whole or not at all.
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix='.' + path.name, suffix='.tmp')
     try:

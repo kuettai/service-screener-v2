@@ -404,6 +404,8 @@ def test_wrong_account_credentials_refused(home):
     {'services': ['s3'], 'profile': 'a b'}, {'services': ['s3'], 'regions': ['-us-east-1']},
     {'services': ['s3'], 'regions': ['../../etc']}, {'services': ['../s3']}, {'services': ['-s3']},
     {'services': ['nosuchsvc']}, {'services': ['s3'], 'check': '-x'}, {'services': ['s3'], 'wait_seconds': 9999},
+    {'services': ['s3'], 'regions': ['us-east-1\n']}, {'services': ['s3'], 'profile': 'default\n'},
+    {'services': ['s3\n']},
 ])
 def test_scan_inputs_refused_before_any_aws_call(home, args):
     w = FakeWorld()
@@ -412,16 +414,32 @@ def test_scan_inputs_refused_before_any_aws_call(home, args):
     assert w.runs == [] and w.markers == []
 
 
-@pytest.mark.parametrize('acct', ['../../..', '123', '-000000000000', '0000000000001'])
+@pytest.mark.parametrize('acct', ['../../..', '123', '-000000000000', '0000000000001',
+                                  '000000000000\n', '\uff10\uff10\uff10000000000'])
 def test_bad_account_ids(filled, acct):
     out = run(tools.Handlers(FakeWorld().engine()).call('summary', {'account_id': acct}))
     assert out['status'] == 'error' and 'Invalid account ID' in out['error']
 
 
 def test_store_paths_are_checked():
-    for bad in (('..', 'us-east-1', 's3'), (ACCOUNT, '../x', 's3'), (ACCOUNT, 'us-east-1', '../s3')):
+    for bad in (('..', 'us-east-1', 's3'), (ACCOUNT, '../x', 's3'), (ACCOUNT, 'us-east-1', '../s3'),
+                (ACCOUNT, 'us-east-1\n', 's3'), (ACCOUNT + '\n', 'us-east-1', 's3'), (ACCOUNT, 'us-east-1', 's3\n')):
         with pytest.raises(validate.InputError):
             store.get(*bad)
+
+
+def test_store_folders_are_owner_only_under_umask_022(tmp_path, monkeypatch):
+    # mkdir(parents=True) would give the parent folders 0755 under umask 022.
+    monkeypatch.setenv('SSV2_MCP_HOME', str(tmp_path / 'ssv2' / 'mcp'))
+    old = os.umask(0o022)
+    try:
+        store.put(ACCOUNT, 'us-east-1', 's3', {'r': {'BucketVersioning': [-1, 'x']}})
+    finally:
+        os.umask(old)
+    for d in (tmp_path / 'ssv2', tmp_path / 'ssv2' / 'mcp', tmp_path / 'ssv2' / 'mcp' / ACCOUNT,
+              tmp_path / 'ssv2' / 'mcp' / ACCOUNT / 'us-east-1'):
+        assert oct(d.stat().st_mode & 0o777) == '0o700', d
+    assert oct((tmp_path / 'ssv2' / 'mcp' / ACCOUNT / 'us-east-1' / 's3.json').stat().st_mode & 0o777) == '0o600'
 
 
 # --- answers -----------------------------------------------------------------
@@ -519,6 +537,11 @@ def test_load_report_file_folder_zip(tmp_path, home):
     assert plan['steps'][0]['commands']
     for bad in ('-x', str(tmp_path / 'missing'), str(tmp_path)):
         assert run(h.call('load_report', {'path': bad}))['status'] == 'error'
+    # any other file is refused, even a JSON file shaped like a report
+    other = tmp_path / 'token-cache.json'
+    shutil.copy(os.path.join(FIX, 'api-full.json'), other)
+    out = run(h.call('load_report', {'path': str(other)}))
+    assert out['status'] == 'error' and 'is not a report' in out['error']
     assert run(h.call('summary', {'source': 'report-99'}))['status'] == 'error'
 
 
@@ -557,6 +580,13 @@ def test_aliases_old_shapes(filled):
     assert run(h.call('get_rule_detail', {'rule_id': 'BucketVersioning'}))['service'] == 's3'
     st = run(h.call('get_scan_status', {}))
     assert st['status'] == 'idle' and st['has_cached_results'] is True
+    # stage-1 keys of each alias are all there
+    assert {'scanned_at', 'cache_age_seconds', 'total_findings', 'returned', 'findings'} <= set(f)
+    assert {'scanned_at', 'cache_age_seconds', 'total_findings', 'by_service', 'by_pillar', 'by_severity'} <= set(s)
+    assert {'scanned_at', 'total_findings', 'pillars'} <= set(wa)
+    assert {'pillar', 'description', 'scanned_at', 'total_findings', 'returned', 'findings'} <= set(sec)
+    assert {'status', 'has_cached_results', 'source', 'cache_age_seconds', 'cache_age_human', 'recommendation'} <= set(st)
+    assert st['recommendation'] in ('Results are fresh.', 'Consider re-scanning — results are over 24 hours old.')
 
 
 def test_alias_run_scan_starts_background_scans(home):
@@ -569,7 +599,26 @@ def test_alias_run_scan_starts_background_scans(home):
         return out
     out = run(go())
     assert out['status'] == 'started' and out['scans'] == 2 and 'frameworks is ignored' in out['note']
+    assert out['services_to_scan'] == ['s3', 'iam'] and 'estimated_seconds' in out and 'pid' in out
     assert sorted(r[0] for r in w.runs) == ['iam', 's3']
+
+
+def test_alias_get_scan_status_running_then_completed(home):
+    # A stage-1 client polls get_scan_status until 'completed' or 'failed'.
+    w = FakeWorld(delay=0.3)
+
+    async def go():
+        h = tools.Handlers(w.engine())
+        await h.call('run_scan', {'services': ['s3', 'iam'], 'regions': ['us-east-1']})
+        await asyncio.sleep(0.1)
+        first = await h.call('get_scan_status', {})
+        while h.engine.busy():
+            await asyncio.sleep(0.05)
+        return first, await h.call('get_scan_status', {})
+    first, last = run(go())
+    assert first['status'] == 'running' and first['progress'] == '0/2 services'
+    assert sorted(first['remaining_services']) == ['iam', 's3']
+    assert last['status'] == 'completed' and last['services_scanned'] == 2 and 'deprecated' in last
 
 
 def test_tool_list_and_annotations():
