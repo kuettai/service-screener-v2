@@ -94,13 +94,18 @@ NOT_BOTO3 = {
     'get_session': 'botocore.session.get_session()',
     'search': 're.search()',
 }
-# The same, but only in one file: elsewhere the name may be a real boto3 call.
+# The same, but only in one file and only for the hints given: elsewhere,
+# or on another object in that file, the name may be a real boto3 call.
+# Hint 'app' is the MCP Server (@app.list_resources()); hint '' is plain text
+# (the tool name string 'list_rules'), not a call.
+# shortcut: a real boto3 op name written as plain text in tools.py is not
+# checked; move it out of tools.py or call it on a client to have it checked.
 NOT_BOTO3_IN = {
-    (os.path.join('ssv2_mcp', 'server.py'), 'list_resources'): 'MCP decorator @app.list_resources()',
-    (os.path.join('ssv2_mcp', 'server.py'), 'list_prompts'): 'MCP decorator @app.list_prompts()',
-    (os.path.join('ssv2_mcp', 'server.py'), 'get_prompt'): 'MCP decorator @app.get_prompt()',
-    (os.path.join('ssv2_mcp', 'tools.py'), 'list_rules'): 'MCP tool name',
-    (os.path.join('ssv2_mcp', 'tools.py'), 'get_findings'): 'MCP tool name',
+    (os.path.join('ssv2_mcp', 'server.py'), 'list_resources'): {'app'},  # MCP decorator
+    (os.path.join('ssv2_mcp', 'server.py'), 'list_prompts'): {'app'},  # MCP decorator
+    (os.path.join('ssv2_mcp', 'server.py'), 'get_prompt'): {'app'},  # MCP decorator
+    (os.path.join('ssv2_mcp', 'tools.py'), 'list_rules'): {''},  # MCP tool name
+    (os.path.join('ssv2_mcp', 'tools.py'), 'get_findings'): {''},  # MCP tool name
 }
 
 # Words in client variable names (self.cwClient) that point to a service.
@@ -244,7 +249,8 @@ def findCalls():
     for rel, (calls, strings) in sorted(facts.items()):
         local = scopeSvcs[scopeOf(rel)] | (strings & set(ops))
         for name, hints in sorted(calls.items()):
-            if name in NOT_BOTO3 or (rel, name) in NOT_BOTO3_IN:
+            hints = hints - NOT_BOTO3_IN.get((rel, name), set())
+            if name in NOT_BOTO3 or not hints:
                 continue
             cands = sorted(s for s in ops if name in ops[s])
             if not cands:

@@ -34,7 +34,7 @@ At scan start, Service Screener checks the identity it runs as. It warns if that
 
 ## The MCP server (`ssv2-mcp`)
 
-The MCP server ([ssv2_mcp](../../ssv2_mcp/)) runs the same checks, so it needs the same policies: SecurityAudit, ViewOnlyAccess and [ServiceScreenerExtraRead.json](ServiceScreenerExtraRead.json). It also needs `cloudformation:CreateStack` on stacks named `ssv2-*`, for its `ssv2-mcp-xxxxxxxxxxxx` marker stack (one per account per server start). It never deletes a stack.
+The MCP server ([ssv2_mcp](../../ssv2_mcp/)) runs the same checks, so it needs the same policies: SecurityAudit, ViewOnlyAccess and [ServiceScreenerExtraRead.json](ServiceScreenerExtraRead.json). It also needs `cloudformation:CreateStack` on stacks named `ssv2-*`, for its `ssv2-mcp-xxxxxxxxxxxx` marker stack (one per account per server start). Like the `main.py` stack below, it is an audit trail. It never deletes a stack.
 
 It does not need AWSCloudShellFullAccess (it runs on your machine, not in CloudShell) or `iam:SetSecurityTokenServicePreferences` (it does no cross-account scans). `scripts/iam_policy_sync.py` also checks the code in `ssv2_mcp/`.
 

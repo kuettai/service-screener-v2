@@ -58,6 +58,18 @@ def test_mcp_server_code_is_checked(found):
     assert any('not in docs/iam/action-map.json' in p for p in problems), problems
 
 
+def test_not_boto3_in_skips_only_the_listed_hint(tmp_path, monkeypatch):
+    # @app.get_prompt() is skipped; a real client.get_prompt() in the same file is not
+    (tmp_path / 'ssv2_mcp').mkdir()
+    (tmp_path / 'ssv2_mcp' / 'server.py').write_text(
+        "@app.get_prompt()\nasync def get_prompt(name, arguments):\n    pass\n\n\n"
+        "def fake(sess):\n    return sess.client('bedrock-agent').get_prompt(promptIdentifier='x')\n")
+    monkeypatch.setattr(ips, 'ROOT', str(tmp_path))
+    monkeypatch.setattr(ips, 'SCAN', ['ssv2_mcp'])
+    found = [(s, m) for s, m, _, _ in ips.findCalls()]
+    assert ('bedrock-agent', 'get_prompt') in found, found
+
+
 def test_new_unmapped_call_fails():
     problems, _ = ips.check([('s3', 'get_object', 'services/s3/x.py', 'same folder')])
     assert any('not in docs/iam/action-map.json' in p for p in problems), problems
