@@ -59,18 +59,28 @@ Outputs:
             TemplateBody=yml
         )
         
+    MAX_TRIES = 5
+
     def createStack(self):
-        try:
-            self.tryCreateStack()
-            msg = "Empty CF stacked created successfully, name:" + self.getStackName()
-            _info(msg, alwaysPrint=True)
-        
-        except botocore.exceptions.ClientError as e:
-            ecode = e.response['Error']['Code']
-            emsg = e.response['Error']['Message']
-            print(ecode, emsg)
-            print("----")
-            sys.exit("Please grant cloudformation:CreateStack permission to the user and retry")
+        """Create the stack. A name that already exists gets a new random name,
+        up to MAX_TRIES; any other error exits."""
+        for _ in range(self.MAX_TRIES):
+            try:
+                self.tryCreateStack()
+                msg = "Empty CF stacked created successfully, name:" + self.getStackName()
+                _info(msg, alwaysPrint=True)
+                return
+
+            except botocore.exceptions.ClientError as e:
+                ecode = e.response['Error']['Code']
+                emsg = e.response['Error']['Message']
+                print(ecode, emsg)
+                if ecode == 'AlreadyExistsException':
+                    self.stackName = None
+                    continue
+                print("----")
+                sys.exit("Please grant cloudformation:CreateStack permission to the user and retry")
+        sys.exit("No free CloudFormation stack name after {} tries, please retry".format(self.MAX_TRIES))
     
     def deleteStack(self):
         try:

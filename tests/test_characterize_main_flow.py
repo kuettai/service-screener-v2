@@ -209,8 +209,8 @@ def test_default_run_order_and_messages(env, monkeypatch, capsys):
     out = capsys.readouterr().out
 
     assert env.names() == [
-        'session', 'cfnInit', 'checkpoint', 'accountInfo', 'roleCheck',
-        'cfnBoto3init', 'cfnCreateStack', 'pool',
+        'session', 'checkpoint', 'accountInfo', 'roleCheck',
+        'cfnInit', 'cfnBoto3init', 'cfnCreateStack', 'pool',
         'scan', 'scan', 'scan', 'scan', 'poolClose',
         'customPageInit', 'customPageBuild', 'generate', 'zip',
     ]
@@ -221,7 +221,7 @@ def test_default_run_order_and_messages(env, monkeypatch, capsys):
     assert env.cfnDesc == [None]
     assert env.events[-1] == ('zip', 'output', 'zip', str(env.tmp / 'adminlte'))
     assert env.sessions[0] == {'region_name': 'us-east-1'}
-    assert env.events[3] == ('accountInfo', ACCOUNT, 'us-east-1')
+    assert env.events[2] == ('accountInfo', ACCOUNT, 'us-east-1')
 
     resume, manifest = env.prepareArgs[0]
     assert resume is None
@@ -290,7 +290,7 @@ def test_ztestmode_skips_the_audit_marker_stack(env, monkeypatch):
     _main(monkeypatch, *BASE, '--ztestmode', '1')
     assert 'cfnBoto3init' not in env.names()
     assert 'cfnCreateStack' not in env.names()
-    assert 'cfnInit' in env.names()
+    assert 'cfnInit' not in env.names()
 
 
 def test_mpe_id_goes_into_the_audit_marker(env, monkeypatch):
@@ -308,7 +308,7 @@ def test_no_regions_prompts_once(env, monkeypatch, capsys):
     _main(monkeypatch, '--services', 's3')
     out = capsys.readouterr().out
     assert '--regions option is not present. Generating region list...' in out
-    assert env.names()[:3] == ['session', 'cfnInit', 'regionPrompt']
+    assert env.names()[:2] == ['session', 'regionPrompt']
     assert env.prepareArgs[0][1]['regions'] == ['eu-west-1', 'us-east-1']  # manifest sorts
     assert env.scanInputs == [('s3', ['us-east-1', 'eu-west-1'], False)]
 
@@ -449,24 +449,58 @@ def test_no_credentials_at_account_info_exits_before_the_marker(env, monkeypatch
     assert 'scan' not in env.names()
 
 
-def test_one_audit_marker_object_serves_every_account(env, monkeypatch):
-    # CfnTrail caches its stack name, so one object means one name for all accounts.
-    _crossAccounts(monkeypatch, True)
-    made = []
+def _realMarker(monkeypatch):
+    """main.CfnTrail is the real class with a fake CloudFormation client per
+    account; returns {account: [stack names made]}. A name already made in
+    that account raises AlreadyExistsException, as CloudFormation does; each
+    clash is also listed under stacks['clashes']."""
+    from utils.CfnTrail import CfnTrail
+    stacks = {}
 
     class Cfn:
-        def __init__(self):
-            made.append(self)
+        def __init__(self, acct):
+            self.acct = acct
 
-        def boto3init(self, desc=None):
-            pass
+        def create_stack(self, StackName, TemplateBody):
+            made = stacks.setdefault(self.acct, [])
+            if StackName in made:
+                stacks.setdefault('clashes', []).append(StackName)
+                raise botocore.exceptions.ClientError(
+                    {'Error': {'Code': 'AlreadyExistsException', 'Message': 'Stack [{}] already exists'.format(StackName)}},
+                    'CreateStack')
+            made.append(StackName)
 
-        def createStack(self):
-            env.events.append(('cfnCreateStack', id(self)))
-    monkeypatch.setattr(main, 'CfnTrail', Cfn)
+    class Trail(CfnTrail):
+        def boto3init(self, additionalDesc=None, session=None, region=None):
+            self.additionalDesc = additionalDesc
+            self.cfClient = Cfn(Config.get('stsInfo')['Account'])
+    monkeypatch.setattr(main, 'CfnTrail', Trail)
+    return stacks
+
+
+def test_cross_accounts_with_a_role_into_this_account_makes_two_markers(env, monkeypatch):
+    # 'default' and a role into the same account: two markers, two names, no exit.
+    _crossAccounts(monkeypatch, True)
+    monkeypatch.setattr(AccountTargets.CrossAccountsValidator, 'getCred',
+                        lambda self: {ACCOUNT: {'aws_access_key_id': ACCOUNT}})
+    stacks = _realMarker(monkeypatch)
     _main(monkeypatch, '--crossAccounts', '1', '--regions', 'us-east-1', '--services', 's3')
-    assert len(made) == 1
-    assert [e[1] for e in env.events if e[0] == 'cfnCreateStack'] == [id(made[0])] * 2
+    # No clash at all: each account pass has its own CfnTrail and name, so
+    # the createStack retry is not what makes this work.
+    assert list(stacks) == [ACCOUNT]
+    assert len(stacks[ACCOUNT]) == 2
+    assert len(set(stacks[ACCOUNT])) == 2
+    assert all(n.startswith('ssv2-') and len(n) == 17 for n in stacks[ACCOUNT])
+    assert env.names().count('generate') == 2
+
+
+def test_cross_accounts_gives_each_account_its_own_marker_name(env, monkeypatch):
+    _crossAccounts(monkeypatch, True)
+    stacks = _realMarker(monkeypatch)
+    _main(monkeypatch, '--crossAccounts', '1', '--regions', 'us-east-1', '--services', 's3')
+    assert sorted(stacks) == sorted([ACCOUNT, OTHER])
+    assert len(stacks[ACCOUNT]) == len(stacks[OTHER]) == 1
+    assert stacks[ACCOUNT] != stacks[OTHER]
 
 
 @pytest.mark.parametrize('loaded', [True, False])
