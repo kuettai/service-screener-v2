@@ -186,8 +186,10 @@ administrator account). It uses the `--crossAccounts` role setup of `main.py`
 session name `ServiceScreenerCrossAcct`, one hour, optional `external_id`. Your own
 account scans with your own credentials (`include_this_account`, default true).
 
-- Every input is checked before the first AWS call. More than 20 accounts (your own
-  counts) is refused with the count; pass the accounts in batches.
+- Every input is checked before any AssumeRole, scan or marker stack. Only
+  `sts:GetCallerIdentity` (and `organizations:ListAccounts` for `all_org_accounts`) may
+  run first, to count your own account. More than 20 accounts (your own counts) is
+  refused with the count; pass the accounts in batches.
 - An account whose role cannot be assumed is listed in `assume_role_failed` with the
   error code; the other accounts still scan.
 - Each account has its own results in the store, so `findings`, `summary`, `top_risks`,

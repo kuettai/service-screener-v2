@@ -662,7 +662,8 @@ def test_stdio_server(filled, tmp_path):
             async with ClientSession(r, w) as s:
                 await s.initialize()
                 # The 26 single-account tools; org_scan and org_summary: tests/test_ssv2_mcp_org.py.
-                listed = [t for t in (await s.list_tools()).tools if not t.name.startswith('org_')]
+                # shortcut: drop this filter and count 28 once #166 (same lines) is merged.
+                listed = [t for t in (await s.list_tools()).tools if t.name not in ('org_scan', 'org_summary')]
                 summ = await s.call_tool('summary', {})
                 bad = await s.call_tool('summary', {'nope': 1})
                 refused = await s.call_tool('scan', {'services': ['s3'], 'profile': '--help'})

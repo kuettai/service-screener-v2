@@ -281,3 +281,31 @@ def test_org_summary_from_store(home):
     assert [a['account'] for a in hi['accounts']] == [B, D] and 'note' in hi['accounts'][1]
     assert set(hi['by_severity']) <= {'High'}
     assert run(h.call('org_summary', {'accounts': ['x']}))['status'] == 'error'
+
+
+# --- separate test run: no keys anywhere, no role for an account org_scan did not assume ---
+
+def test_role_keys_never_in_output_or_store(home):
+    import stat
+    w = World(deny={C})
+    h = w.handlers()
+    outs = [run(h.call('org_scan', {'services': ['s3'], 'regions': ['us-east-1'], 'accounts': [B, C]}))]
+    outs += [run(h.call(n, a)) for n, a in [
+        ('scan_status', {}), ('org_summary', {}), ('summary', {'account_id': B}),
+        ('findings', {'account_id': B, 'services': ['s3'], 'regions': ['us-east-1'], 'force_rescan': True})]]
+    texts = [json.dumps(outs)] + [p.read_text() for p in home.rglob('*') if p.is_file()]
+    assert not any('AK' + B in t or 't' * 100 in t for t in texts)
+    for p in [home, *home.rglob('*')]:
+        assert stat.S_IMODE(p.stat().st_mode) == (0o700 if p.is_dir() else 0o600), p
+
+
+def test_no_role_for_an_account_org_scan_did_not_assume(home):
+    w = World(deny={C})
+    h = w.handlers()
+    run(h.call('org_scan', {'services': ['s3'], 'regions': ['us-east-1'], 'accounts': [B, C]}))
+    assert set(h.engine.targets) == {B}
+    for acct in (C, D):
+        f = run(h.call('findings', {'account_id': acct, 'services': ['s3'], 'regions': ['us-east-1'],
+                                    'force_rescan': True}))
+        assert f['account'] == OWN and w.runs[-1][0] == OWN      # own credentials, as on main
+    assert len(w.assumed) == 2 and store.records(C) == [] and store.records(D) == []
