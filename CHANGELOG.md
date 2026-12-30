@@ -34,6 +34,7 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- ElastiCache: `LatestInstance` no longer flags every node. The list of latest families held names such as `r7rg` instead of `r7g`, so nothing matched. `cache.c*` node types are now reported in full (`c7gn.large`, not `7gn.large`).
 - MCP server (`usecases/mcp/mcp_server/`):
   - Findings from `__fork/` (before `api-full.json` exists) were always 0. The `__fork/` rows are now joined with each service's `reporter.json`, and only failed rows (status -1) are kept, the same rows `api-full.json` holds. `get_findings`, `get_summary` and the WA tools now return them. Suppressions are not applied to `__fork/` rows.
   - `get_scan_status` said "No scan results found" next to `has_cached_results: true` when called without `account_id`, or when only `__fork/` results existed. It now reads the same results as the findings tools and also returns their `source`.
@@ -46,6 +47,7 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
   - `usecases/mcp/README.md`: client configs for Kiro, Claude Desktop (macOS, Windows, Linux), Claude Code, Amazon Q Developer CLI, Cursor and Amazon Quick, with absolute paths. The `claude mcp add` command keeps `--transport stdio` between `--env` and the name, which Claude Code needs.
   - Tests use real `__fork/` and `api-full.json` files from an AWS Emulator scan (`tests/fixtures/mcp/`) and check finding counts.
 - `s3` `MacieToEnable` and `guardduty` `detectiveNotEnabled` no longer advise Macie or Detective in a Region that does not offer them (ap-southeast-5 today). botocore's endpoint data decides, with no AWS call. The other Macie checks record "Macie is not offered in this Region" there.
+- CloudTrail: `SNSTopicNoLongerValid` is now reported when the SNS topic of a trail no longer exists. The driver compared the error with `NotFoundException`, but SNS sends the code `NotFound`, and the check had no entry in `cloudtrail.reporter.json`.
 
 ## 2.7.0 - 2026-12-21
 
