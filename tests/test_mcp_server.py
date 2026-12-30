@@ -123,22 +123,24 @@ def cache(tmp_path, monkeypatch):
     fork = tmp_path / '__fork'
     fork.mkdir()
     monkeypatch.setattr(mod, 'FORK_DIR', fork)
-    # Skip __init__: it makes <repo>/.mcp_cache.
-    return mod, mod.CacheManager.__new__(mod.CacheManager), fork
+    return mod, mod.CacheManager(), fork
 
 
 def test_cache_from_fork_reads_service_results_only(cache):
     # Fallback cache reads __fork/<svc>.json through utils/ForkResults.
     mod, mgr, fork = cache
-    (fork / 's3.json').write_text(json.dumps({'us-east-1': {'b': 1}}))
-    (fork / 'iam.json').write_text(json.dumps({'GLOBAL': {'u': 2}}))
+    (fork / 's3.json').write_text(json.dumps({'us-east-1': {'Bucket::b': {'BucketVersioning': [-1, 'Off']}}}))
+    (fork / 'iam.json').write_text(json.dumps({'GLOBAL': {'User::u': {'mfaActive': [1, 'On']}}}))
     for name in ('s3.stat.json', 's3.charts.json', 'CustomPage.TA.s3.json', 'api.json',
                  'error.txt', 'sess-uuid', '.hidden.json'):
         (fork / name).write_text('{}')
     out = mgr._load_from_fork()
     assert out['source'] == str(fork)
     assert list(out['data']) == ['iam', 's3']
-    assert out['data']['s3'] == {'us-east-1': {'b': 1}}
+    # api-full.json shape; passing rows are left out.
+    assert out['data']['iam'] == {'detail': {}}
+    row = out['data']['s3']['detail']['us-east-1']['Bucket::b']['BucketVersioning']
+    assert row['value'] == 'Off' and row['criticality'] and row['__categoryMain']
     assert out['scanned_at'].endswith('Z') and out['age_seconds'] >= 0
 
 
@@ -147,7 +149,7 @@ def test_cache_from_fork_skips_empty_or_corrupt_file(cache, body):
     mod, mgr, fork = cache
     (fork / 's3.json').write_text('{}')
     (fork / 'ec2.json').write_text(body)
-    assert mgr._load_from_fork()['data'] == {'s3': {}}
+    assert mgr._load_from_fork()['data'] == {'s3': {'detail': {}}}
 
 
 def test_cache_from_fork_none_when_no_results(cache):
@@ -196,12 +198,10 @@ def test_stdio_server_lists_services_from_any_directory(tmp_path):
                 scan = await session.call_tool('run_scan', {'services': ['s3']})
                 return json.loads(services.content[0].text), json.loads(scan.content[0].text)
 
-    try:
-        services, scan = asyncio.run(asyncio.wait_for(run(), timeout=60))
-    finally:
-        # The server makes <repo>/.mcp_cache on start; leave the tree as it was.
-        if not had_cache_dir and os.path.isdir(cache_dir) and not os.listdir(cache_dir):
-            os.rmdir(cache_dir)
+    services, scan = asyncio.run(asyncio.wait_for(run(), timeout=60))
+
+    # The server no longer makes <repo>/.mcp_cache (it was never written).
+    assert os.path.isdir(cache_dir) == had_cache_dir
 
     assert services['total'] > 0 and 's3' in services['services']
     # No region anywhere: a clear error instead of a scan waiting on stdin.

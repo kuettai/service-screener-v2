@@ -21,6 +21,8 @@ CATEGORY_MAP = {
     "P": "Performance Efficiency",
     "C": "Cost Optimization",
     "CP": "Cost Optimization",
+    # Informational text rules; the report names them "Text" (services/PageBuilder.py).
+    "T": "Text",
 }
 
 # Criticality code → label
@@ -95,7 +97,7 @@ TOOLS = [
                 },
                 "pillar": {
                     "type": "string",
-                    "description": "Filter by Well-Architected pillar: Security, Reliability, Operational Excellence, Performance Efficiency, Cost Optimization",
+                    "description": "Filter by Well-Architected pillar: Security, Reliability, Operational Excellence, Performance Efficiency, Cost Optimization, or Text (informational rules)",
                 },
                 "criticality": {
                     "type": "string",

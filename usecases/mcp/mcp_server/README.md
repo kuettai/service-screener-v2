@@ -30,7 +30,8 @@ Unlike security-only tools (Prowler, Security Hub), Service Screener assesses **
 | `get_performance_opportunities` | Yes* | Performance findings |
 | `get_cost_waste` | Yes* | Cost optimization findings |
 
-*Auto-triggers a scan if no cached results exist.
+*The 6 WA tools auto-trigger a scan if no cached results exist (so they are not read-only).
+`get_findings` and `get_summary` only read; they ask you to run `run_scan` first.
 
 ## Setup
 
@@ -43,13 +44,14 @@ pip install -r usecases/mcp/mcp_server/requirements.txt
 
 ### With Claude Desktop / Cursor / Amazon Q
 
-Add to your MCP client config:
+Add to your MCP client config, with absolute paths. Per-client snippets (Kiro, Claude
+Desktop, Claude Code, Amazon Q CLI, Cursor): [../README.md#configuration](../README.md#configuration).
 
 ```json
 {
   "mcpServers": {
     "service-screener": {
-      "command": "python",
+      "command": "/path/to/service-screener-v2/.venv/bin/python",
       "args": ["/path/to/service-screener-v2/usecases/mcp/mcp_server/server.py"],
       "env": {
         "AWS_PROFILE": "your-profile",
@@ -62,8 +64,8 @@ Add to your MCP client config:
 
 ### Cache Behavior
 
-1. First tool call requiring scan data → triggers full scan (~60-120s)
-2. Results cached to `.mcp_cache/` and `adminlte/aws/res/`
+1. A WA tool with no scan data → triggers a full scan (stops after 600 s)
+2. Results are read from `adminlte/aws/<account-id>/api-full.json`, else from `__fork/` (the last run's per-service results)
 3. Subsequent calls read from cache instantly
 4. Cache age returned in every response — AI client decides freshness
 5. Call `run_scan` to force a refresh

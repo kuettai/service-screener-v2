@@ -1,0 +1,386 @@
+{
+ "GLOBAL": {
+  "Account::Config": {
+   "EnableConfigService": [
+    -1,
+    null
+   ],
+   "SCPEnabled": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "accountMixesEnvironments": [
+    1,
+    "No environment tags found"
+   ],
+   "accountNotVended": [
+    0,
+    "Unable to evaluate (NotImplemented)"
+   ],
+   "agentCorePassRoleUnrestricted": [
+    -1,
+    "managed policy ssv2-pg-bad-agentCorePassRoleUnrestricted: iam:PassRole to Bedrock AgentCore on every role"
+   ],
+   "agentCoreWorkloadTokenWildcard": [
+    -1,
+    "managed policy ssv2-pg-bad-agentCoreWorkloadTokenWildcard: bedrock-agentcore:GetWorkloadAccessToken outside a workload identity ARN"
+   ],
+   "auditManagerNoActiveAssessment": [
+    0,
+    "Unable to evaluate (us-east-1: NotImplemented)"
+   ],
+   "bedrockInvokeNoGuardrailCondition": [
+    -1,
+    "managed policy ssv2-pg-bad-bedrockInvokeNoGuardrailCondition: bedrock:InvokeModel without a guardrail condition<br>user ssv2-pg-good-BedrockAPIKey inline policy invoke: bedrock:InvokeModel without a guardrail condition"
+   ],
+   "broadSecretReadAccess": [
+    1,
+    "No identity policy grants secret reads on all resources"
+   ],
+   "budgetNoActions": [
+    0,
+    "No budgets configured (see enableCostBudget)"
+   ],
+   "cloudShellFullAccessAttached": [
+    1,
+    "AWSCloudShellFullAccess is not attached to any user, group or role"
+   ],
+   "controlTowerLandingZoneDrift": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "costAllocationTagsNotActivated": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "customPolicyPermissiveRoleAssumption": [
+    -1,
+    "managed policy ssv2-pg-bad-customPolicyPermissiveRoleAssumption: sts:AssumeRole on a wildcard resource"
+   ],
+   "dataStoreNoClassificationTag": [
+    -1,
+    "28 of 28 data store(s) without a classification tag: S3 bucket ss-test-s3-acceleration-disabled-1798602484 (us-east-1), S3 bucket ss-test-s3-acceleration-enabled-1798602484 (us-east-1), S3 bucket ss-test-s3-acl-enforced-1798602484 (us-east-1), S3 bucket ss-test-s3-acl-not-enforced-1798602484 (us-east-1), S3 bucket ss-test-s3-bucket-001-1798602484 (us-east-1), S3 bucket ss-test-s3-ilqaeegx68158pid2otcsa4pf5n45neb (us-east-1), S3 bucket ss-test-s3-kms-enabled-1798602484 (us-east-1), S3 bucket ss-test-s3-lifecycle-enabled-1798602484 (us-east-1), S3 bucket ss-test-s3-logs-target-1798602484 (us-east-1), S3 bucket ss-test-s3-metrics-disabled-1798602484 (us-east-1), S3 bucket ss-test-s3-metrics-enabled-1798602484 (us-east-1), S3 bucket ss-test-s3-no-lifecycle-1798602484 (us-east-1), S3 bucket ss-test-s3-no-logging-1798602484 (us-east-1), S3 bucket ss-test-s3-no-tls-1798602484 (us-east-1), S3 bucket ss-test-s3-no-versioning-1798602484 (us-east-1), S3 bucket ss-test-s3-public-approved-1798602484 (us-east-1), S3 bucket ss-test-s3-public-not-approved-1798602484 (us-east-1), S3 bucket ss-test-s3-safe-policy-1798602484 (us-east-1), S3 bucket ss-test-s3-sse-disabled-1798602484 (us-east-1), S3 bucket ss-test-s3-sse-enabled-1798602484 (us-east-1) ..."
+   ],
+   "drRegionQuotaParity": [
+    0,
+    "No DR Region identified (no cross-Region backup copy rule or Aurora global database)"
+   ],
+   "enableCURReport": [
+    -1,
+    ""
+   ],
+   "enableCostBudget": [
+    -1,
+    ""
+   ],
+   "enableGuardDuty": [
+    -1,
+    ""
+   ],
+   "hasAWSBackupPlans": [
+    -1,
+    "No AWS Backup plans configured"
+   ],
+   "hasAlternateContact": [
+    -1,
+    "No alternate contacts"
+   ],
+   "hasExternalIdentityProvider": [
+    -1,
+    "No IAM SAML or OIDC identity provider exists in this account. IAM Identity Center is in use (1 instance(s)); there is no direct IAM SAML federation to fall back on during an Identity Center outage. If this is your designated emergency-access account, configure an IAM SAML provider or documented break-glass access."
+   ],
+   "hasSSORoles": [
+    -1,
+    ""
+   ],
+   "healthLifecycleEventsOpen": [
+    0,
+    "Unable to evaluate (SubscriptionRequiredException)"
+   ],
+   "healthOpenAbuseEvents": [
+    0,
+    "Not evaluable: the AWS Health API needs a Business, Enterprise On-Ramp or Enterprise Support plan"
+   ],
+   "healthOrgViewDisabled": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "iamServerCertificates": [
+    1,
+    "No IAM server certificates"
+   ],
+   "marketplaceSubscribeWildcard": [
+    -1,
+    "managed policy ssv2-pg-bad-marketplaceSubscribeWildcard: aws-marketplace:Subscribe on Resource *<br>role ssv2-pg-ra-admin inline policy admin: aws-marketplace:Subscribe on Resource *"
+   ],
+   "mfaDeactivationNotAlerted": [
+    -1,
+    "No EventBridge rule (with target) or CloudTrail metric filter + alarm (with action) for DeactivateMFADevice"
+   ],
+   "missingPermissionsBoundaries": [
+    4,
+    "Role: ss-test-delegated-admin-role<br>Role: ssv2-pg-ra-admin<br>User: emulator<br>User: ssv2-pg-bad-BedrockAPIKey"
+   ],
+   "missingPolicyConditions": [
+    8,
+    "ss-test-ReadOnlyAccess-Custom: s3:PutBucketPolicy (missing: MFA, IP restriction, SecureTransport); s3:DeleteBucketPolicy (missing: MFA, IP restriction, SecureTransport)<br>ss-test-delegated-admin-policy: iam:CreateUser (missing: MFA, IP restriction, SecureTransport); iam:CreateRole (missing: MFA, IP restriction, SecureTransport); iam:AttachUserPolicy (missing: MFA, IP restriction, SecureTransport)<br>ss-test-no-conditions-policy: iam:CreateUser (missing: MFA, IP restriction, SecureTransport); iam:CreateAccessKey (missing: MFA, IP restriction, SecureTransport); iam:CreateRole (missing: MFA, IP restriction, SecureTransport); iam:AttachUserPolicy (missing: MFA, IP restriction, SecureTransport)<br>ss-test-s3-wildcard-policy: s3:PutBucketPolicy (missing: MFA, IP restriction, SecureTransport); s3:DeleteBucketPolicy (missing: MFA, IP restriction, SecureTransport)<br>ssv2-pg-bad-agentCorePassRoleUnrestricted: iam:PassRole (missing: MFA, IP restriction, SecureTransport)<br>ssv2-pg-bad-customPolicyPermissiveRoleAssumption: sts:AssumeRole (missing: MFA, IP restriction, SecureTransport)<br>ssv2-pg-good-agentCorePassRoleUnrestricted: iam:PassRole (missing: MFA, IP restriction, SecureTransport)<br>ssv2-pg-good-customPolicyPermissiveRoleAssumption: sts:AssumeRole (missing: MFA, IP restriction, SecureTransport)"
+   ],
+   "noSecurityAuditRole": [
+    -1,
+    "No IAM role has the SecurityAudit policy attached"
+   ],
+   "noSupportRole": [
+    -1,
+    "No IAM role has the AWSSupportAccess policy attached"
+   ],
+   "orgAccountsMissingOwnershipTags": [
+    0,
+    "Unable to evaluate (NotImplemented)"
+   ],
+   "orgAiServicesOptOutMissing": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "orgBackupPolicyMissing": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "orgMemberAlternateContactsMissing": [
+    0,
+    "Unable to evaluate (NotImplemented)"
+   ],
+   "orgMgmtAccountHostsWorkloads": [
+    1,
+    "This account is not the organization management account"
+   ],
+   "orgNoDeclarativePolicy": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "orgNoForensicsOu": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "orgNoResourceControlPolicies": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "orgNoSandboxOrStagingOu": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "orgNoTagPolicy": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "orgNotAllFeatures": [
+    1,
+    "Organization FeatureSet is ALL"
+   ],
+   "orgOuStructureFlat": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "passwordPolicy": [
+    -1,
+    "NoSuchEntity"
+   ],
+   "principalInventorySummary": [
+    0,
+    "INFO: IAM users: 5<br>IAM roles: 16 (service-linked: 2, Identity Center: 0, other: 14)<br>IAM SAML providers: 0<br>IAM OIDC providers: 0<br>IAM Identity Center instances: ssoins-7223b1d1ac5e1f0e (account, us-east-1)<br>Cognito user pools: none<br>IAM Roles Anywhere trust anchors: none"
+   ],
+   "resourceExplorerNoAggregatorIndex": [
+    -1,
+    "No aggregator index (0 local index(es))"
+   ],
+   "roleSharedAcrossComponents": [
+    1,
+    "0 role(s) in use by compute components, none shared across components"
+   ],
+   "rolesAnywhereProfileUnscoped": [
+    -1,
+    "ssv2-pg-bad-rolesAnywhereProfileUnscoped (us-east-1): no session policy, vends administrator role(s) ssv2-pg-ra-admin"
+   ],
+   "rolesAnywhereTrustAnchorCertExpiring": [
+    1,
+    "No IAM Roles Anywhere trust anchors in scanned region(s)"
+   ],
+   "rootCentralizedAccessNotEnabled": [
+    0,
+    "Unable to evaluate (OrganizationNotFoundException)"
+   ],
+   "rootVirtualMfaOnly": [
+    0,
+    "Root user MFA not enabled (see rootMfaActive)"
+   ],
+   "scannerRoleMissingPermissions": [
+    1,
+    "The scan identity has the permissions the scan uses"
+   ],
+   "scannerRoleOverPermissive": [
+    -1,
+    "Scan identity: arn:aws:iam::000000000000:user/emulator<br>AdministratorAccess (AWS managed): full access to every service"
+   ],
+   "scpBestPractices": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "scpNoBackupTamperProtection": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "scpNoDataProtectionGuardrail": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "scpNoIamUserCreationDeny": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "scpNoSecurityServiceProtection": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "securityServicesNoDelegatedAdmin": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "sirMembershipMissing": [
+    0,
+    "Unable to evaluate (us-east-1: NotImplemented)"
+   ],
+   "sirTeamTooSmall": [
+    0,
+    "Unable to evaluate (us-east-1: NotImplemented)"
+   ],
+   "ssoAssignmentsToIndividualUsers": [
+    0,
+    "Not applicable: only an account instance of IAM Identity Center exists (permission sets require the organization instance)"
+   ],
+   "ssoManagedFromManagementAccount": [
+    0,
+    "Not evaluable from member account"
+   ],
+   "ssoPermissionSetFullAdmin": [
+    0,
+    "Not applicable: only an account instance of IAM Identity Center exists (permission sets require the organization instance)"
+   ],
+   "ssoPermissionSetOverprivileged": [
+    0,
+    "Not applicable: only an account instance of IAM Identity Center exists (permission sets require the organization instance)"
+   ],
+   "ssoPermissionSetUnused": [
+    0,
+    "Not applicable: only an account instance of IAM Identity Center exists (permission sets require the organization instance)"
+   ],
+   "ssoUsersNotScimProvisioned": [
+    0,
+    "Not applicable: no enabled users in the identity store"
+   ],
+   "supportPlanLowTier": [
+    -1,
+    ""
+   ],
+   "trustedIdentityPropagationUnused": [
+    0,
+    "Unable to evaluate (lakeformation us-east-1: NotImplemented, s3control us-east-1: EndpointConnectionError)"
+   ],
+   "unnecessaryCustomPolicies": [
+    1,
+    "ss-test-ReadOnlyAccess-Custom"
+   ],
+   "unusedCustomerManagedPolicy": [
+    5,
+    "ss-test-ReadOnlyAccess-Custom<br>ss-test-ec2-wildcard-policy<br>ss-test-no-conditions-policy<br>ss-test-s3-wildcard-policy<br>ss-test-unused-policy"
+   ],
+   "workloadRoleCanEscalate": [
+    -1,
+    "ss-test-delegated-admin-role [ec2.amazonaws.com]: iam:AttachUserPolicy"
+   ]
+  },
+  "User::<b>root_id</b>": {
+   "rootMfaActive": [
+    -1,
+    "Inactive"
+   ]
+  },
+  "User::emulator": {
+   "FullAdminAccess": [
+    -1,
+    "AdministratorAccess"
+   ],
+   "iamCompromisedKeyQuarantined": [
+    1,
+    "No AWS compromised-key quarantine policy attached"
+   ],
+   "iamUserHumanAndMachineCreds": [
+    1,
+    "Single credential type"
+   ],
+   "userNotUsingGroup": [
+    -1,
+    "-"
+   ]
+  },
+  "User::ss-test-user-with-keys": {
+   "iamActiveKeyUnused": [
+    1,
+    "1 active key(s), each used in the last 90 days or created in the last 7 days"
+   ],
+   "iamCompromisedKeyQuarantined": [
+    1,
+    "No AWS compromised-key quarantine policy attached"
+   ],
+   "iamUserHumanAndMachineCreds": [
+    1,
+    "Single credential type"
+   ],
+   "iamUserLongTermAccessKey": [
+    -1,
+    "programmatic-only user (machine identity) with active access key(s) 1"
+   ],
+   "iamUserTwoActiveKeys": [
+    1,
+    "One active access key"
+   ],
+   "longTermKeyNotContained": [
+    1,
+    "Active key(s) 1, but identity policies grant no permissions"
+   ],
+   "userNotUsingGroup": [
+    -1,
+    "-"
+   ]
+  },
+  "User::ssv2-pg-bad-BedrockAPIKey": {
+   "FullAdminAccess": [
+    -1,
+    "AdministratorAccess"
+   ],
+   "bedrockApiKeyNoExpiry": [
+    -1,
+    "1 active key(s) without expiry"
+   ],
+   "bedrockApiKeyOverprivileged": [
+    -1,
+    "Bedrock API key(s) ACCABGXEQES5NRCCJJWAN: administrator access"
+   ],
+   "bedrockLongTermApiKey": [
+    -1,
+    "ACCABGXEQES5NRCCJJWAN: 0 days old, never expires"
+   ],
+   "iamCompromisedKeyQuarantined": [
+    1,
+    "No AWS compromised-key quarantine policy attached"
+   ],
+   "iamUserHumanAndMachineCreds": [
+    1,
+    "Single credential type"
+   ],
+   "userNotUsingGroup": [
+    -1,
+    "-"
+   ]
+  }
+ }
+}

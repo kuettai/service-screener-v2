@@ -5,6 +5,7 @@ Supports both sync (blocking) and async (background) scan modes.
 Tracks progress by monitoring __fork/ directory for completed services.
 """
 
+import re
 import subprocess
 import sys
 import os
@@ -41,6 +42,22 @@ class ScanError(Exception):
     pass
 
 
+# Held while any main.py runs, from run_scan (WA auto-scan, in a worker thread)
+# or run_scan_async (run_scan tool). Two runs would clear each other's __fork/
+# and account folder, so a second scan is refused while it is held.
+_busy = threading.Lock()
+
+
+def scan_running() -> bool:
+    """True while a scan started by this server runs."""
+    return _busy.locked()
+
+
+# AWS profile names: letters, digits and _+=,.@- ; never a leading '-', which
+# main.py would read as a flag.
+PROFILE_RE = re.compile(r"^[A-Za-z0-9_+=,.@][A-Za-z0-9_+=,.@-]{0,127}$")
+
+
 def _default_region(profile: str = None) -> str:
     """
     The region of the current AWS setup (AWS_REGION, AWS_DEFAULT_REGION, or the
@@ -68,6 +85,8 @@ def _build_scan_cmd(
     profile: str = None,
 ) -> list[str]:
     """Build the scan command list."""
+    if profile is not None and not PROFILE_RE.match(str(profile)):
+        raise ScanError(f"Invalid AWS profile name: {profile!r}")
     cmd = [sys.executable, str(MAIN_PY)]
 
     if not regions:
@@ -103,6 +122,8 @@ def run_scan(
     """
     cmd = _build_scan_cmd(regions, services, frameworks, profile)
 
+    if not _busy.acquire(blocking=False):
+        raise ScanError("A scan is already running. Poll get_scan_status, then ask again.")
     try:
         result = subprocess.run(
             cmd,
@@ -128,6 +149,8 @@ def run_scan(
         raise ScanError(f"Scan timed out after {timeout} seconds")
     except FileNotFoundError:
         raise ScanError(f"main.py not found at {MAIN_PY}")
+    finally:
+        _busy.release()
 
 
 def run_scan_async(
@@ -142,15 +165,6 @@ def run_scan_async(
     """
     global _scan_state
 
-    if _scan_state["running"]:
-        elapsed = time.time() - _scan_state["started_at"]
-        return {
-            "status": "already_running",
-            "message": "A scan is already in progress.",
-            "started_at": _scan_state["started_at"],
-            "elapsed_seconds": round(elapsed, 1),
-        }
-
     # Determine which services will be scanned
     if services:
         requested_services = services
@@ -159,15 +173,28 @@ def run_scan_async(
 
     cmd = _build_scan_cmd(regions, services, frameworks, profile)
 
+    if not _busy.acquire(blocking=False):
+        started = _scan_state["started_at"] if _scan_state["running"] else None
+        return {
+            "status": "already_running",
+            "message": "A scan is already in progress.",
+            "started_at": started,
+            "elapsed_seconds": round(time.time() - started, 1) if started else None,
+        }
+
     # Start subprocess in background
-    process = subprocess.Popen(
-        cmd,
-        cwd=str(BASE_DIR),
-        stdin=subprocess.DEVNULL,  # a prompt fails fast instead of hanging
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-    )
+    try:
+        process = subprocess.Popen(
+            cmd,
+            cwd=str(BASE_DIR),
+            stdin=subprocess.DEVNULL,  # a prompt fails fast instead of hanging
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+    except OSError:
+        _busy.release()
+        raise
 
     _scan_state["running"] = True
     _scan_state["started_at"] = time.time()
@@ -199,6 +226,7 @@ def run_scan_async(
             _scan_state["error"] = str(e)
         finally:
             _scan_state["running"] = False
+            _busy.release()
 
     thread = threading.Thread(target=_monitor, daemon=True)
     thread.start()
@@ -246,6 +274,13 @@ def get_scan_progress() -> dict:
                 if progress_pct < 80
                 else "Almost done — check back in 15 seconds."
             ),
+        }
+    elif scan_running():
+        # A WA tool's auto-scan (run_scan in a worker thread).
+        return {
+            "status": "running",
+            "completed_services": ForkResults.completedServices(FORK_DIR),
+            "hint": "A scan started by a WA tool is running. Check back in 30-60 seconds.",
         }
     elif _scan_state["result"]:
         return _scan_state["result"]

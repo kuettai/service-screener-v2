@@ -5,13 +5,27 @@ Each tool provides pillar-specific insights. If no cache exists,
 triggers a scan automatically (cache-first with auto-scan fallback).
 """
 
+import asyncio
 import json
 from mcp.types import Tool, TextContent, ToolAnnotations
 
 from cache import cache_manager
-from scanner import run_scan, ScanError
-from tools.findings import _extract_findings, CATEGORY_MAP
+from scanner import run_scan, get_scan_progress, ScanError
+from tools.findings import _extract_findings
 
+# These tools may start a full scan (main.py) when no results are cached, and a
+# scan creates the CloudFormation marker stack (audit trail). So they are not
+# read-only.
+MAY_SCAN = ToolAnnotations(
+    readOnlyHint=False,
+    destructiveHint=False,
+    idempotentHint=False,
+    openWorldHint=True,
+)
+
+
+# One auto-scan at a time: two main.py runs would clear each other's __fork/.
+_scan_lock = asyncio.Lock()
 
 # Pillar descriptions for context
 PILLAR_DESCRIPTIONS = {
@@ -32,7 +46,7 @@ TOOLS = [
             "Returns finding counts per pillar with severity breakdown. "
             "Triggers a scan if no cached results exist."
         ),
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=MAY_SCAN,
         inputSchema={
             "type": "object",
             "properties": {
@@ -52,7 +66,7 @@ TOOLS = [
     Tool(
         name="get_security_risks",
         description="Get security findings: IAM issues, encryption gaps, network exposure, data protection.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=MAY_SCAN,
         inputSchema={
             "type": "object",
             "properties": {
@@ -64,7 +78,7 @@ TOOLS = [
     Tool(
         name="get_reliability_risks",
         description="Get reliability findings: single points of failure, missing backups, no HA, disaster recovery gaps.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=MAY_SCAN,
         inputSchema={
             "type": "object",
             "properties": {
@@ -76,7 +90,7 @@ TOOLS = [
     Tool(
         name="get_operational_gaps",
         description="Get operational excellence findings: missing alarms, no notifications, unmonitored resources, automation gaps.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=MAY_SCAN,
         inputSchema={
             "type": "object",
             "properties": {
@@ -88,7 +102,7 @@ TOOLS = [
     Tool(
         name="get_performance_opportunities",
         description="Get performance findings: old-gen instances, missing optimizations, architecture improvements (e.g., ARM migration, EBS-optimized).",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=MAY_SCAN,
         inputSchema={
             "type": "object",
             "properties": {
@@ -100,7 +114,7 @@ TOOLS = [
     Tool(
         name="get_cost_waste",
         description="Get cost optimization findings: unused resources, oversized instances, missing reservations, idle capacity.",
-        annotations=ToolAnnotations(readOnlyHint=True),
+        annotations=MAY_SCAN,
         inputSchema={
             "type": "object",
             "properties": {
@@ -132,6 +146,11 @@ async def handle_tool(name: str, arguments: dict) -> list[TextContent]:
 
 async def _ensure_cache(args: dict) -> dict | None:
     """Get cache, optionally triggering a scan if missing."""
+    # A running scan has already removed the old results and is writing new
+    # ones: what is on disk now is partial.
+    if get_scan_progress()["status"] == "running":
+        return {"error": "A scan is still running. Poll get_scan_status, then ask again."}
+
     cached = cache_manager.get_scan_results()
     if cached:
         return cached
@@ -140,10 +159,15 @@ async def _ensure_cache(args: dict) -> dict | None:
     if not auto_scan:
         return None
 
-    try:
-        run_scan(regions=args.get("regions"))
-    except ScanError as e:
-        return {"error": str(e)}
+    async with _scan_lock:
+        cached = cache_manager.get_scan_results()
+        if cached:
+            return cached
+        try:
+            # Off the event loop: a scan takes minutes and would block stdio.
+            await asyncio.to_thread(run_scan, regions=args.get("regions"))
+        except ScanError as e:
+            return {"error": str(e)}
 
     return cache_manager.get_scan_results()
 
