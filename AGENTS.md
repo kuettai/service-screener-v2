@@ -18,7 +18,9 @@ Two small writes are by design:
 - Each run creates an empty CloudFormation stack named `ssv2-<id>` as an audit marker
   (`utils/CfnTrail.py`). It holds no resources. `--ztestmode 1` skips it. The tool does
   not delete it (the delete call in `main.py` is commented out), so one stack stays per
-  run. See Clean up.
+  run. See Clean up. The MCP server `ssv2-mcp` ([ssv2_mcp/README.md](ssv2_mcp/README.md))
+  creates the same empty stack, named `ssv2-mcp-<id>`, once per account per server start,
+  before its first scan of that account, as the audit trail of its scans.
 - `--crossAccounts 1` with `--regions ALL` or an opt-in region (one outside the 17 default
   regions) switches the IAM STS token version to v2 while it assumes roles, then switches
   it back (`utils/CrossAccountsValidator.py`). With default regions it logs
@@ -141,7 +143,8 @@ remove local output the user no longer needs: `output.zip`, `adminlte/aws/<accou
 - Cross-account and org scans: [crossAccounts](usecases/crossAccounts/AGENTS.md),
   [accountsWithinOrganization](usecases/accountsWithinOrganization/AGENTS.md).
 - Scheduled scans in your account: [scheduler](usecases/scheduler/AGENTS.md).
-- MCP server for AI assistants: [mcp](usecases/mcp/AGENTS.md).
+- MCP server for AI assistants: [ssv2_mcp](ssv2_mcp/README.md) (`ssv2-mcp`, on-demand
+  scans per service). The older server: [mcp](usecases/mcp/AGENTS.md).
 - AI summary reports from a scan: [wa-summarizer](usecases/wa-summarizer/AGENTS.md).
 
 ## Suppressions
