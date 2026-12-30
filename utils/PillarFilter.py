@@ -64,19 +64,27 @@ def active():
     return Config.get(CONFIG_KEY, None)
 
 
+def _loadJson(path):
+    try:
+        with open(path, encoding='utf-8') as f:
+            return json.load(f) or {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _serviceRules(service):
+    """The service's own reporter.json, without services/general.reporter.json."""
+    key = ('own', service)
+    if key not in _cache:
+        folder = service + '_' if service in Config.KEYWORD_SERVICES else service
+        _cache[key] = _loadJson(os.path.join(_C.SERVICE_DIR, folder, service + '.reporter.json'))
+    return _cache[key]
+
+
 def _reporterConfig(service):
-    if service in _cache:
-        return _cache[service]
-    folder = service + '_' if service in Config.KEYWORD_SERVICES else service
-    conf = {}
-    for path in (os.path.join(_C.SERVICE_DIR, folder, service + '.reporter.json'), _C.GENERAL_CONF_PATH):
-        try:
-            with open(path, encoding='utf-8') as f:
-                conf.update(json.load(f) or {})
-        except (OSError, ValueError):
-            pass
-    _cache[service] = conf
-    return conf
+    if service not in _cache:
+        _cache[service] = {**_serviceRules(service), **_loadJson(_C.GENERAL_CONF_PATH)}
+    return _cache[service]
 
 
 def rulePillar(service, rule):
@@ -98,9 +106,9 @@ def inScope(service, rule, pillars=None):
 
 
 def ruleCount(service, pillars):
-    """Rules of the service's reporter.json in the chosen pillars (T left out)."""
-    return sum(1 for k, v in _reporterConfig(service).items()
-               if isinstance(v, dict) and (v.get('category') or '')[:1] in pillars)
+    """Rules of the service's own reporter.json in the chosen pillars (T left
+    out). general.reporter.json is not counted, as in info.json."""
+    return sum(1 for k in _serviceRules(service) if rulePillar(service, k) in pillars)
 
 
 def filterResults(service, regions, pillars):

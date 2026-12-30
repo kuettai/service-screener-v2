@@ -288,3 +288,15 @@ def test_pbmy_kpi_left_out_by_pillar():
     assert kpi['unusedRoles']['note'] == 'Left out by --pillar.'
     assert kpi['unusedAccessKeys']['status'] == 'evaluated'
     assert 'Only pillars S' in kpi['openHighFindings']['note']
+
+
+@pytest.mark.parametrize('service', ['s3', 'iam', 'ec2', 'rds', 'lambda'])
+def test_rule_count_is_the_service_reporter_slice(service):
+    # checksCount counts the service's own reporter.json rules (info.json does the
+    # same). services/general.reporter.json (DefineTag, category O) is not a rule
+    # of every service, so --pillar O must not add 1 to each service.
+    folder = service + '_' if service == 'lambda' else service
+    own = json.load(open(os.path.join(ROOT, 'services', folder, service + '.reporter.json')))
+    for p in 'SORCP':
+        want = sum(1 for k in own if PillarFilter.rulePillar(service, k) == p)
+        assert PillarFilter.ruleCount(service, [p]) == want, p
