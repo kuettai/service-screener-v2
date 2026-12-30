@@ -549,7 +549,7 @@ def test_diff_scans(filled):
     h = handlers()
     rid = run(h.call('load_report', {'path': os.path.join(FIX, 'api-full.json')}))['report_id']
     d = run(h.call('diff_scans', {'a': rid, 'b': 'store'}))
-    assert d['counts'] == {'new': 0, 'fixed': 1, 'unchanged': 419, 'not_compared_a': 0, 'not_compared_b': 0}
+    assert d['counts'] == {'new': 0, 'fixed': 1, 'removed': 0, 'unchanged': 419, 'not_compared_a': 0, 'not_compared_b': 0}
     assert d['fixed'][0]['rule'] == 'scannerRoleOverPermissive'
     # previous vs store after a rescan that fixed one bucket's versioning
     rec = store.get(ACCOUNT, 'us-east-1', 's3')
@@ -558,7 +558,7 @@ def test_diff_scans(filled):
     res[rid0]['BucketVersioning'] = [1, 'Enabled']
     store.put(ACCOUNT, 'us-east-1', 's3', res)
     d = run(h.call('diff_scans', {}))
-    assert d['counts'] == {'new': 0, 'fixed': 1, 'unchanged': 370, 'not_compared_a': 0, 'not_compared_b': 48}
+    assert d['counts'] == {'new': 0, 'fixed': 1, 'removed': 0, 'unchanged': 370, 'not_compared_a': 0, 'not_compared_b': 48}
     assert d['only_in_b'] == [{'service': 'guardduty', 'region': 'us-east-1'}, {'service': 'iam', 'region': 'GLOBAL'}]
 
 

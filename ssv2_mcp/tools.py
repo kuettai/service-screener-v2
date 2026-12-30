@@ -136,7 +136,7 @@ TOOLS = [
          description='Load a full Service Screener report from local disk: an api-full.json, a report folder or an output.zip. Returns a report_id to pass as source. No AWS call.',
          inputSchema=_schema({'path': {'type': 'string', 'description': "Default: this clone's adminlte/aws/<account>/api-full.json"}})),
     Tool(name='diff_scans', annotations=READ,
-         description="New, fixed and unchanged findings between two sources ('store', 'previous' or report ids), only where both scanned the same service and region.",
+         description="New, fixed, removed (resource gone) and unchanged findings between two sources ('store', 'previous' or report ids), only where both scanned the same service and region.",
          inputSchema=_schema(P_ACCOUNT, {'a': {'type': 'string', 'default': 'previous'}, 'b': {'type': 'string', 'default': 'store'},
                                          'limit': {'type': 'integer', 'minimum': 0, 'maximum': MAX_LIMIT, 'default': 50}})),
 ]
