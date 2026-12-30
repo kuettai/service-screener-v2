@@ -44,6 +44,8 @@ P_FILTER = {
     'pillar': {'type': 'string', 'enum': ['Security', 'Reliability', 'Operational Excellence',
                                           'Performance Efficiency', 'Cost Optimization', 'Text']},
 }
+# triage_scan's pillars: the same enum minus 'Text'. Its schema and its handler check both use this.
+TRIAGE_PILLARS = [p for p in P_FILTER['pillar']['enum'] if p != 'Text']
 P_SCAN = {
     'profile': {'type': 'string', 'description': 'AWS profile name (optional). Default: the server\'s own AWS setup.'},
     'max_age_minutes': {'type': 'integer', 'minimum': 0, 'maximum': 43200, 'default': 60,
@@ -94,7 +96,7 @@ TOOLS = [
                       'return the top risks. Optional pillar narrows the summary and top risks to one pillar.'),
          inputSchema=_schema({'region': {'type': 'string'}}, P_SCAN,
                              {'n': {'type': 'integer', 'minimum': 1, 'maximum': 50, 'default': 10}},
-                             {'pillar': {**P_FILTER['pillar'], 'enum': [p for p in P_FILTER['pillar']['enum'] if p != 'Text'],
+                             {'pillar': {**P_FILTER['pillar'], 'enum': TRIAGE_PILLARS,
                                          'description': 'Only this pillar.'}})),
     Tool(name='scan_status', annotations=READ,
          description='Running and queued scans, recent scan results, what the store covers and its age, the marker stacks made, and loaded reports.',
@@ -297,7 +299,7 @@ class Handlers:
         reg = validate.region(args['region']) if args.get('region') else None
         sa = self._scan_args(args)
         n = validate.int_range(args.get('n'), 10, 1, 50, 'n')
-        pillar = validate.pillar(args.get('pillar'), [p for p in catalog.PILLARS.values() if p != 'Text'])
+        pillar = validate.pillar(args.get('pillar'), TRIAGE_PILLARS)
         scans = await self.engine.ensure(svcs, [reg] if reg else None, sa['profile'], None,
                                          sa['max_age'], sa['force'], sa['wait'])
         recs = await asyncio.to_thread(store.records, scans['account'])

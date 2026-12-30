@@ -514,6 +514,10 @@ def test_triage_scan_bad_pillar_refused_before_any_aws_call(home, bad):
 def test_triage_scan_pillar_schema_matches_other_tools():
     tri = next(t for t in tools.TOOLS if t.name == 'triage_scan').inputSchema['properties']['pillar']['enum']
     assert tri == [p for p in tools.P_FILTER['pillar']['enum'] if p != 'Text']
+    # One list for the schema and the handler check, and it names the same pillars as catalog.
+    assert tri is tools.TRIAGE_PILLARS
+    assert sorted(tri) == sorted(p for p in catalog.PILLARS.values() if p != 'Text')
+    assert [validate.pillar(p, tools.TRIAGE_PILLARS) for p in tri] == tri
 
 
 def test_remediation_plan(filled):
