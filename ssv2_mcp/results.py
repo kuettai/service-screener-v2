@@ -60,8 +60,10 @@ def view_from_records(recs, kind='store', now=None):
         svc, reg = rec['service'], rec['region']
         # A resource with no row left (its only finding was fixed) is still
         # there: the store keeps it as {} while the scan returns it.
+        # 'gone': resources a later single-check scan no longer returned.
+        gone = set(rec.get('gone') or [])
         view.present.setdefault((reg, svc), set()).update(
-            rid for rid, rules in rec['results'].items() if isinstance(rules, dict))
+            rid for rid, rules in rec['results'].items() if isinstance(rules, dict) and rid not in gone)
         when = rec.get('scanned_at') or max((rec.get('check_times') or {}).values(), default=None)
         for rid, rules in rec['results'].items():
             if not isinstance(rules, dict):

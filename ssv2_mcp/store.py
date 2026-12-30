@@ -10,6 +10,7 @@ Record:
    "scanned_at": ISO time of the last full-service scan or null,
    "check_times": {check (lower case): ISO time} for scans of single checks,
    "check_rules": {check (lower case): [rule keys (lower case) it covered]},
+   "gone": [resources a single-check scan no longer returned; a full scan clears it],
    "duration_s", "resources": count, "errors": [str],
    "results": {resource: {rule: [status, value]}}}   # every status, passes too
 
@@ -131,6 +132,10 @@ def put(account, region, service, results, check=None, errors=(), duration=0.0, 
         for rid, rules in results.items():
             merged.setdefault(rid, {}).update(rules)
         rec['results'] = merged
+        # CheckRunner returns every resource the service lists, so one this
+        # scan did not return is gone. Its other rows stay until a full scan,
+        # but diff_scans must not call its covered findings fixed.
+        rec['gone'] = sorted(set(merged) - set(results))
         rec['check_times'] = {**rec.get('check_times', {}), key: iso(now)}
         rec['check_rules'] = {**checkRules, key: sorted(covered)}
         rec['errors'] = list(errors) or rec.get('errors', [])

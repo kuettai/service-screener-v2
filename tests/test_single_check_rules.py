@@ -213,6 +213,27 @@ def test_diff_reports_deleted_resource_as_removed(mcpHome):
     assert [(r['resource'], r['rule']) for r in d['removed']] == [('Bucket::gone', 'BucketVersioning')]
 
 
+def test_diff_removed_after_single_check_scan(mcpHome):
+    # Bucket b is deleted; only a single-check scan has run since. Its
+    # BucketVersioning finding is removed, not fixed; its other row stays.
+    store, results = mcpHome
+    full = {'Bucket::a': {'BucketVersioning': [-1, 'Off']},
+            'Bucket::b': {'BucketVersioning': [-1, 'Off'], 'BucketLogging': [-1, 'Off']}}
+    store.put(ACCOUNT, 'us-east-1', 's3', full, now=1000)
+    store.put(ACCOUNT, 'us-east-1', 's3', full, now=1500)
+    rec = store.put(ACCOUNT, 'us-east-1', 's3', {'Bucket::a': {}}, check='BucketVersioning', now=2000)
+    assert rec['results']['Bucket::b'] == {'BucketLogging': [-1, 'Off']}
+    a = results.view_from_records(store.previous_records(ACCOUNT), 'previous')
+    b = results.view_from_records(store.records(ACCOUNT), 'store')
+    d = results.diff(a, b)
+    assert [(r['resource'], r['rule']) for r in d['fixed']] == [('Bucket::a', 'BucketVersioning')]
+    assert [(r['resource'], r['rule']) for r in d['removed']] == [('Bucket::b', 'BucketVersioning')]
+    # b comes back: no longer gone.
+    rec = store.put(ACCOUNT, 'us-east-1', 's3', {'Bucket::a': {}, 'Bucket::b': {}},
+                    check='BucketVersioning', now=3000)
+    assert rec['gone'] == []
+
+
 @pytest.mark.parametrize('check', [None, 'BucketVersioning'])
 def test_diff_fixed_when_resource_has_no_row_left(mcpHome, check):
     # The bucket's only finding is fixed: the scan still returns it, with no
