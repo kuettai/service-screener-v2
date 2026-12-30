@@ -44,8 +44,18 @@ ssv2-mcp doctor
 ```
 
 Both are editable installs: `ssv2-mcp` runs the code in your clone, so `git pull`
-updates it. A plain `uvx --from git+...` build has no `services/` folder; it then needs
-`SSV2_HOME=<clone>`.
+updates it.
+
+With no clone, from a wheel (not on PyPI yet). Build it once from a clone, then run it
+from any folder:
+
+```bash
+bash scripts/check-wheel.sh          # SKIP_E2E=1 skips the emulator scan; WORK=<dir> keeps the wheel
+uvx --from <dir>/dist/ssv2_mcp-*.whl ssv2-mcp doctor
+```
+
+The wheel carries the checks in `ssv2_mcp/_repo/`. The server uses, in order: the clone
+it is installed from, `SSV2_HOME=<clone>`, then that bundled copy. `doctor` says which.
 
 `ssv2-mcp doctor` checks Python, the `mcp` package (1.x), the clone and the default region.
 

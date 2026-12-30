@@ -1,0 +1,6 @@
+# Build backend only. The metadata stays in setup.py: it bundles the checks into
+# the wheel (ssv2_mcp/_repo/) and switches name and dependencies with SSV2_MCP_DIST,
+# which a static [project] table cannot do. See docs/RELEASING.md (PyPI).
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"

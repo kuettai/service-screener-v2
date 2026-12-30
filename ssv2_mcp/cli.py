@@ -17,6 +17,16 @@ from . import __version__, validate
 
 SERVER_NAME = 'service-screener'
 
+
+def version_line():
+    """The server version, plus the wheel's own version (setup.py `version=`)
+    when the stand-alone ssv2-mcp wheel is installed: the two differ."""
+    import importlib.metadata as md
+    try:
+        return f'ssv2-mcp {__version__} (wheel {md.version("ssv2-mcp")})'
+    except md.PackageNotFoundError:
+        return f'ssv2-mcp {__version__}'
+
 CLIENTS = {
     'kiro': ['~/.kiro/settings/mcp.json (all workspaces)', '.kiro/settings/mcp.json (one workspace)'],
     'claude-desktop': ['macOS: ~/Library/Application Support/Claude/claude_desktop_config.json',
@@ -65,7 +75,7 @@ def client_config(client, profile=None, region=None):
 
 def doctor():
     ok = True
-    print(f'ssv2-mcp {__version__}')
+    print(version_line())
     print(f'python {sys.version.split()[0]}', '(ok)' if sys.version_info >= (3, 13) else '(needs 3.13+)')
     ok &= sys.version_info >= (3, 13)
     try:
@@ -78,8 +88,9 @@ def doctor():
         print('mcp not installed: pip install "mcp>=1.28.0,<2"')
         ok = False
     try:
-        from . import repo_root
-        print(f'clone {repo_root()} (ok)')
+        from . import BUNDLED, repo_root
+        root = repo_root()
+        print(f'checks {root} (bundled in the wheel, ok)' if root == BUNDLED else f'clone {root} (ok)')
     except RuntimeError as e:
         print(e)
         ok = False
@@ -99,7 +110,7 @@ def doctor():
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog='ssv2-mcp', description='Service Screener MCP server (stdio).')
-    p.add_argument('--version', action='version', version=f'ssv2-mcp {__version__}')
+    p.add_argument('--version', action='version', version=version_line())
     sub = p.add_subparsers(dest='cmd')
     sub.add_parser('serve', help='run the stdio server (default)')
     ins = sub.add_parser('install', help='print the config for an MCP client; writes nothing')

@@ -96,3 +96,64 @@ which runtimes count as having a newer version.
    bump the emulator in `.github/workflows/e2e-emulator.yml` too.
 5. Expect new `lambdaRuntimeUpdate` findings when the model adds runtimes; note them in the
    CHANGELOG.
+
+## The ssv2-mcp wheel and PyPI (owner only)
+
+Agents and CI never upload to PyPI or TestPyPI. Only the owner does, after deciding the
+project name and the account. `aws-service-screener` on PyPI belongs to the upstream team
+(`aws-gh-ss@amazon.com`); `ssv2-mcp` was free on 2026-12-30.
+
+What the wheel is: `SSV2_MCP_DIST=1` makes `setup.py` build the distribution `ssv2-mcp`
+with `mcp==1.30.0` as a dependency, and the scan code copied under `ssv2_mcp/_repo/`
+(`BUNDLE_*` in `setup.py`). Without it the build is the clone install, as before. Build
+wheels only, never an sdist: an sdist has no `services/`, so a wheel built from it fails.
+
+Every release:
+
+1. `bash scripts/check-wheel.sh` with `AWS_EMULATOR_BIN` set. It builds the wheel in a
+   temp folder (`WORK=<dir>` to keep it), checks its contents, runs `--help` and `doctor`
+   with no clone, and two s3 scans over stdio on the emulator (one server start, exactly
+   one marker stack). It must print `PASS`.
+2. The version is `setup.py` `version=`. PyPI never takes the same version twice, so a
+   fix after an upload needs a new version. `ssv2-mcp --version` and `doctor` print the
+   server version (`ssv2_mcp.__version__`) and this wheel version, e.g.
+   `ssv2-mcp 2.0.0 (wheel 2.7.0)`.
+3. To bump `mcp`, change `MCP_PIN` in `setup.py` and `scripts/check-wheel.sh`, then
+   step 1.
+
+First upload, with trusted publishing (no API token is stored anywhere):
+
+1. Pick the name. For a name other than `ssv2-mcp`, change it in `setup.py` and the
+   `ssv2_mcp-*.whl` glob in `scripts/check-wheel.sh`.
+2. On pypi.org (and test.pypi.org for a dry run), under Your projects > Publishing, add a
+   pending publisher: owner and repository of the GitHub repo that publishes, workflow
+   file `publish-wheel.yml`, environment `pypi`.
+3. In that repo, add the environment `pypi` (Settings > Environments) with the owner as
+   required reviewer.
+4. Add `.github/workflows/publish-wheel.yml`, run on a published release. Pin each action
+   to a commit SHA as the other workflows do:
+
+   ```yaml
+   name: Publish ssv2-mcp
+   on:
+     release:
+       types: [published]
+   permissions:
+     contents: read
+   jobs:
+     publish:
+       runs-on: ubuntu-latest
+       environment: pypi
+       permissions:
+         id-token: write   # trusted publishing; nothing else
+       steps:
+         - uses: actions/checkout@<sha> # v4
+         - uses: astral-sh/setup-uv@<sha> # v6
+         - run: SSV2_MCP_DIST=1 uv build --wheel --python 3.13 --out-dir dist .
+         - uses: pypa/gh-action-pypi-publish@<sha> # release/v1
+   ```
+
+   Add `repository-url: https://test.pypi.org/legacy/` under the last step for a
+   TestPyPI run first.
+5. After the upload, in a folder with no clone: `uvx ssv2-mcp doctor`, then update the
+   install section of `ssv2_mcp/README.md` to `uvx ssv2-mcp`.
