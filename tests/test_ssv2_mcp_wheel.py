@@ -58,6 +58,39 @@ def test_clone_build_keeps_its_name_and_mcp_as_extra(monkeypatch):
     assert got['extras_require'] == {'mcp': ['mcp>=1.28.0,<2']}
 
 
+def test_json_next_to_the_server_code_ships(monkeypatch):
+    # setup.py has no include_package_data, so without this a new
+    # ssv2_mcp/<name>.json would be left out of the wheel.
+    _, got = _setup(monkeypatch, '1')
+    assert '*.json' in got['package_data']['ssv2_mcp']
+
+
+def test_build_starts_from_an_empty_build_lib(monkeypatch, tmp_path):
+    ns, _ = _setup(monkeypatch, '1')
+    stale = tmp_path / 'lib' / 'ssv2_mcp' / 'deleted_since.py'
+    stale.parent.mkdir(parents=True)
+    stale.write_text('')
+    cmd = ns['BuildPyWithChecks'].__new__(ns['BuildPyWithChecks'])
+    cmd.build_lib = str(tmp_path / 'lib')
+    cmd.editable_mode = False
+    monkeypatch.setattr(ns['build_py'], 'run', lambda self: None, raising=False)
+    monkeypatch.setattr(ns['shutil'], 'copyfile', lambda *a: None)
+    cmd.run()
+    assert not stale.exists()
+
+
+def test_version_line_names_the_wheel_version(monkeypatch):
+    import importlib.metadata as md
+    from ssv2_mcp import cli
+    monkeypatch.setattr(md, 'version', lambda name: '9.9.9' if name == 'ssv2-mcp' else '0')
+    assert cli.version_line() == f'ssv2-mcp {ssv2_mcp.__version__} (wheel 9.9.9)'
+
+    def missing(name):
+        raise md.PackageNotFoundError(name)
+    monkeypatch.setattr(md, 'version', missing)
+    assert cli.version_line() == f'ssv2-mcp {ssv2_mcp.__version__}'
+
+
 def test_mcp_dist_build_needs_mcp(monkeypatch):
     ns, got = _setup(monkeypatch, '1')
     assert got['name'] == 'ssv2-mcp'

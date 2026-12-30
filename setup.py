@@ -40,10 +40,13 @@ class BuildPyWithChecks(build_py):
     """build_py that also copies the scan code into ssv2_mcp/_repo/."""
 
     def run(self):
-        super().run()
         # An editable install runs the clone itself; nothing to copy.
         if getattr(self, 'editable_mode', False):
-            return
+            return super().run()
+        # build/lib outlives a build, so a file deleted or renamed since the last
+        # build in this clone would still ship. Start from an empty one.
+        shutil.rmtree(self.build_lib, ignore_errors=True)
+        super().run()
         missing = [n for n in BUNDLE_FILES + BUNDLE_DIRS if not (HERE / n).exists()]
         if missing:
             raise SystemExit('Cannot bundle the checks, not found: ' + ', '.join(missing)
@@ -84,6 +87,8 @@ setup(
     long_description='Service Screener is an open source tool that runs automated checks on AWS environments and provide recommendations based on the AWS Well Architected Framework. AWS customers can use this tool on their own environments and use the recommendations to improve the Security, Reliability, Operational Excellence, Performance Efficiency and Cost Optimisation of their workloads. This tool aims to complement the AWS Well Architected Tool.',
     license='Apache 2.0 license',
     packages=find_packages(),
+    # Data files next to the server code (e.g. a JSON table) ship with it.
+    package_data={'ssv2_mcp': ['*.json']},
     python_requires='>=3.13',
     install_requires=install_requires,
     # The MCP server (ssv2_mcp/). requirements.txt installs this package with -e .,

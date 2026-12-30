@@ -1,4 +1,5 @@
-"""Drive one scan over stdio against the ssv2-mcp server from a built wheel.
+"""Drive two s3 scans over stdio against the ssv2-mcp server from a built wheel,
+and check that the one server start made exactly one ssv2-mcp-* marker stack.
 
 Run by scripts/check-wheel.sh with the AWS Emulator environment already set
 (AWS_ENDPOINT_URL and the emulator's credential files). Starts the server as
@@ -31,6 +32,17 @@ def seed():
         s3.create_bucket(Bucket=BUCKET)
 
 
+def marker_stacks():
+    """Names of the live ssv2-mcp-* marker stacks on the emulator."""
+    cfn = boto3.client('cloudformation', region_name=REGION)
+    names = set()
+    for page in cfn.get_paginator('list_stacks').paginate():
+        for s in page.get('StackSummaries', []):
+            if s['StackName'].startswith('ssv2-mcp-') and s['StackStatus'] != 'DELETE_COMPLETE':
+                names.add(s['StackName'])
+    return names
+
+
 async def drive(wheel, cwd):
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
@@ -42,31 +54,38 @@ async def drive(wheel, cwd):
         async with ClientSession(r, w) as s:
             init = await s.initialize()
             tools = (await s.list_tools()).tools
-            scan = await s.call_tool('scan', {'services': ['s3'], 'regions': [REGION],
-                                              'force_rescan': True, 'wait_seconds': 240})
+            args = {'services': ['s3'], 'regions': [REGION], 'force_rescan': True, 'wait_seconds': 240}
+            scan = await s.call_tool('scan', args)
+            # A second scan in the same server start must not make a second marker.
+            again = await s.call_tool('scan', args)
             status = await s.call_tool('scan_status', {})
-            return init, tools, scan, status
+            return init, tools, scan, again, status
 
 
 def main():
     wheel, cwd = os.path.abspath(sys.argv[1]), sys.argv[2]
     emulator_only()
     seed()
-    init, tools, scan, status = asyncio.run(drive(wheel, cwd))
+    before = marker_stacks()
+    init, tools, scan, again, status = asyncio.run(drive(wheel, cwd))
+    made = sorted(marker_stacks() - before)
     out = scan.structuredContent or {}
     st = status.structuredContent or {}
     print(f'server {init.serverInfo.name} {init.serverInfo.version}, {len(tools)} tools')
-    print('scan isError:', scan.isError)
+    print('scan isError:', scan.isError, '/ second scan isError:', again.isError)
     print('scan summary:', json.dumps(out.get('summary'), sort_keys=True))
     print('scan_status markers:', json.dumps(st.get('markers'), sort_keys=True))
+    print('marker stacks made by this server start:', made)
     fails = []
-    if scan.isError:
-        fails.append('scan returned an error: ' + (scan.content[0].text if scan.content else ''))
+    for name, res in (('scan', scan), ('second scan', again)):
+        if res.isError:
+            fails.append(f'{name} returned an error: ' + (res.content[0].text if res.content else ''))
     total = (out.get('summary') or {}).get('total_findings', 0)
     if not total:
         fails.append('no s3 findings')
-    if not st.get('markers'):
-        fails.append('no marker stack recorded')
+    recorded = [m.get('stack') for m in (st.get('markers') or {}).values()]
+    if len(made) != 1 or recorded != made:
+        fails.append(f'want exactly 1 ssv2-mcp-* stack per server start, made {made}, recorded {recorded}')
     if fails:
         sys.exit('FAIL: ' + '; '.join(fails))
     print(f'OK: s3 scan over stdio, {total} findings')

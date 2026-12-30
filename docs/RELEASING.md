@@ -112,9 +112,12 @@ Every release:
 
 1. `bash scripts/check-wheel.sh` with `AWS_EMULATOR_BIN` set. It builds the wheel in a
    temp folder (`WORK=<dir>` to keep it), checks its contents, runs `--help` and `doctor`
-   with no clone, and one s3 scan over stdio on the emulator. It must print `PASS`.
+   with no clone, and two s3 scans over stdio on the emulator (one server start, exactly
+   one marker stack). It must print `PASS`.
 2. The version is `setup.py` `version=`. PyPI never takes the same version twice, so a
-   fix after an upload needs a new version.
+   fix after an upload needs a new version. `ssv2-mcp --version` and `doctor` print the
+   server version (`ssv2_mcp.__version__`) and this wheel version, e.g.
+   `ssv2-mcp 2.0.0 (wheel 2.7.0)`.
 3. To bump `mcp`, change `MCP_PIN` in `setup.py` and `scripts/check-wheel.sh`, then
    step 1.
 

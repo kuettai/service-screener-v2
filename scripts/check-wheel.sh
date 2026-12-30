@@ -2,7 +2,8 @@
 # Build the stand-alone ssv2-mcp wheel and run it with no clone.
 #
 #   scripts/check-wheel.sh               # build, check contents, --help, doctor,
-#                                        # then one s3 scan over stdio on the AWS Emulator
+#                                        # then two s3 scans over stdio on the AWS Emulator
+#                                        # (one server start: exactly one marker stack)
 #   SKIP_E2E=1 scripts/check-wheel.sh    # everything but the emulator scan
 #
 # Environment:
@@ -55,7 +56,7 @@ echo "wheel $WHL"
 
 # 3. Contents: the checks under ssv2_mcp/_repo/, nothing at the top level but
 # ssv2_mcp, no seed scripts, no tests.
-uv run --quiet --no-project --python 3.13 python - "$WHL" <<'EOF'
+uv run --quiet --no-project --python 3.13 python - "$WHL" "$SRC" <<'EOF'
 import os, sys, zipfile
 whl = sys.argv[1]
 names = zipfile.ZipFile(whl).namelist()
@@ -65,6 +66,9 @@ need = ['ssv2_mcp/_repo/Screener.py', 'ssv2_mcp/_repo/constants.py', 'ssv2_mcp/_
         'ssv2_mcp/_repo/services/general.reporter.json', 'ssv2_mcp/_repo/services/s3/s3.reporter.json',
         'ssv2_mcp/_repo/utils/scan_groups.json', 'ssv2_mcp/_repo/utils/CheckRunner.py',
         'ssv2_mcp/_repo/frameworks/Framework.py']
+# Data files of the server package itself (package_data in setup.py).
+need += sorted('ssv2_mcp/' + f for f in os.listdir(os.path.join(sys.argv[2], 'ssv2_mcp'))
+               if f.endswith('.json'))
 missing = [n for n in need if n not in names]
 stray = [n for n in names if '/simulation/' in n or '/tests/' in n or n.endswith(('.sh', '.md', '.log'))]
 jsons = sum(n.endswith('.json') for n in names)
@@ -128,7 +132,7 @@ export AWS_ENDPOINT_URL="$ENDPOINT" \
        AWS_DISABLE_HOST_PREFIX_INJECTION=true \
        AWS_REGION="$REGION" AWS_DEFAULT_REGION="$REGION"
 
-echo "== one s3 scan over stdio"
+echo "== two s3 scans over stdio, one server start"
 uv run --quiet --no-project --python 3.13 --with "$MCP_PIN" --with "$BOTO_PIN" \
     python "$ROOT/scripts/check_wheel_stdio.py" "$WHL" "$EMPTY"
 echo "PASS"
