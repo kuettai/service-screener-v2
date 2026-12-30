@@ -39,23 +39,29 @@ Outputs:
 
         # self.boto3init()
         
-    def boto3init(self, additionalDesc = None):
+    def boto3init(self, additionalDesc = None, session = None, region = None):
+        # session and region: the MCP server (ssv2_mcp/marker.py) passes its own;
+        # main.py passes neither and uses Config's session and --regions.
         self.bConfig = bConfig(
-            region_name = self.getRegion()
+            region_name = region or self.getRegion()
         )
         
-        ssBoto = Config.get('ssBoto', None)
+        ssBoto = session or Config.get('ssBoto', None)
         self.cfClient = ssBoto.client('cloudformation', config=self.bConfig)
 
         self.additionalDesc = additionalDesc
+
+    def tryCreateStack(self):
+        """Create the stack; a ClientError is raised to the caller."""
+        yml = self.ymlBody.format(self.additionalDesc) + self.ymlBodyOutput
+        self.cfClient.create_stack(
+            StackName=self.getStackName(),
+            TemplateBody=yml
+        )
         
     def createStack(self):
         try:
-            yml = self.ymlBody.format(self.additionalDesc) + self.ymlBodyOutput
-            self.cfClient.create_stack(
-                StackName=self.getStackName(),
-                TemplateBody=yml
-            )
+            self.tryCreateStack()
             msg = "Empty CF stacked created successfully, name:" + self.getStackName()
             _info(msg, alwaysPrint=True)
         

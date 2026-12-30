@@ -2,6 +2,10 @@
 
 Human guide: [README.md](README.md). Root guide: [../../AGENTS.md](../../AGENTS.md).
 
+Newer server: [ssv2_mcp](../../ssv2_mcp/README.md) (`ssv2-mcp`), with on-demand scans per
+service. It accepts this server's 14 tool names as deprecated aliases for one release.
+This server keeps working as described below.
+
 ## Purpose
 
 A local stdio MCP server. It lets an AI assistant list checks, start a scan of one account

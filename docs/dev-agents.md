@@ -42,6 +42,7 @@ Code, Codex, Copilot, Amazon Q) and for people.
 | `adminlte/`, `templates/` | Legacy HTML report assets. |
 | `tests/` | Pytest. `tests/test_stub_*.py` use botocore `Stubber`. `tests/emulator/` needs the AWS Emulator. |
 | `scripts/` | `validate_reporter.py`, `validate_frameworks.py`, `e2e-emulator.sh`, `CreateService.py`, helpers. |
+| `ssv2_mcp/` | The MCP server `ssv2-mcp`: on-demand `CheckRunner` scans, the results store in `~/.ssv2/mcp/`, tools, resources, prompts. See `ssv2_mcp/README.md`. |
 | `usecases/` | crossAccounts, accountsWithinOrganization, scheduler (CDK), mcp, wa-summarizer. Each has an `AGENTS.md`. |
 
 ## How a scan runs
