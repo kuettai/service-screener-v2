@@ -12,7 +12,7 @@ keeps its 14 tool names for one release as deprecated aliases.
 | Part | What |
 |---|---|
 | Scans | One service (optionally one check) in one region, in this process, with `utils/CheckRunner.py`: the real service and driver classes. No `main.py` run. One scan at a time; others queue. |
-| Store | `~/.ssv2/mcp/<account>/<region>/<service>.json` with the scan time. Global services (iam, cloudfront) use region `GLOBAL`. A scan of one service never touches the others. The scan before the last is kept as `<service>.prev.json`. Set `SSV2_MCP_HOME` to move it. `main.py` never reads or deletes it. |
+| Store | `~/.ssv2/mcp/<account>/<region>/<service>.json` with the scan time. Global services (iam, cloudfront) use region `GLOBAL`. A scan of one service never touches the others. The scan before the last is kept as `<service>.prev.json`, and the last 30 scans as dated snapshots (see Drift over time). Set `SSV2_MCP_HOME` to move it. `main.py` never reads or deletes it. |
 | Freshness | Results younger than `max_age_minutes` (default 60) are reused. `force_rescan` scans again. |
 | Waiting | A tool waits up to `wait_seconds` (default 50) for its scans, then answers with what is ready and says what is still running. Scans go on in the background. |
 | Reports | `load_report` reads a full report (`api-full.json`, a report folder or `output.zip`) from local disk. |
@@ -131,6 +131,18 @@ Deprecated aliases (work for one release, then removed): `list_rules`,
 `deprecated` field. `run_scan` now scans in-process, one service at a time; its
 `frameworks` input is ignored. `get_wa_score` with an empty store scans the
 `foundation` group, not every service.
+
+### Drift over time
+
+Every scan that writes to the store also saves a dated snapshot of that service,
+`<service>.snapshots/<YYYYmmddTHHMMSSZ>.json` (failed rows and the resource list,
+0600). The last 30 per service are kept; `SSV2_MCP_SNAPSHOTS=<0..1000>` changes it, 0
+turns them off. `diff_scans` with `since` (`30m`, `24h`, `7d`, `2w`, or an ISO date or
+time, UTC when no zone is given) compares `b` (default `store`) with each service's
+newest snapshot taken at or before that time, in place of `a`. Services with no such
+snapshot show under `only_in_b`. A bad `since`, or no snapshot old enough, is refused
+with a message that names the oldest snapshot. Without `since`, `diff_scans` is
+unchanged.
 
 Resources: `ssv2://coverage`, `ssv2://services`, `ssv2://frameworks`,
 `ssv2://rules/{service}`, `ssv2://framework/{framework}`,
