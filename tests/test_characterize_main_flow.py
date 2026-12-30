@@ -452,7 +452,8 @@ def test_no_credentials_at_account_info_exits_before_the_marker(env, monkeypatch
 def _realMarker(monkeypatch):
     """main.CfnTrail is the real class with a fake CloudFormation client per
     account; returns {account: [stack names made]}. A name already made in
-    that account raises AlreadyExistsException, as CloudFormation does."""
+    that account raises AlreadyExistsException, as CloudFormation does; each
+    clash is also listed under stacks['clashes']."""
     from utils.CfnTrail import CfnTrail
     stacks = {}
 
@@ -463,6 +464,7 @@ def _realMarker(monkeypatch):
         def create_stack(self, StackName, TemplateBody):
             made = stacks.setdefault(self.acct, [])
             if StackName in made:
+                stacks.setdefault('clashes', []).append(StackName)
                 raise botocore.exceptions.ClientError(
                     {'Error': {'Code': 'AlreadyExistsException', 'Message': 'Stack [{}] already exists'.format(StackName)}},
                     'CreateStack')
@@ -483,6 +485,8 @@ def test_cross_accounts_with_a_role_into_this_account_makes_two_markers(env, mon
                         lambda self: {ACCOUNT: {'aws_access_key_id': ACCOUNT}})
     stacks = _realMarker(monkeypatch)
     _main(monkeypatch, '--crossAccounts', '1', '--regions', 'us-east-1', '--services', 's3')
+    # No clash at all: each account pass has its own CfnTrail and name, so
+    # the createStack retry is not what makes this work.
     assert list(stacks) == [ACCOUNT]
     assert len(stacks[ACCOUNT]) == 2
     assert len(set(stacks[ACCOUNT])) == 2
