@@ -34,6 +34,10 @@ PILLARS = {
 }
 TEXT = 'T'
 
+# WAFS / WAFS2027 print this and skip the WA Tool under --pillar.
+WA_TOOL_SKIPPED = ("[{}] WA Tool was not updated because --pillar is set: a partial run "
+                   "would clear choices that a full run selected. Run without --pillar to update it.")
+
 _cache = {}
 
 

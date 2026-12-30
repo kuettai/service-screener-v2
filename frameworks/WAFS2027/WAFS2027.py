@@ -104,6 +104,11 @@ class WAFS2027(Framework):
         if not tmpParams:
             return
 
+        if PillarFilter.active():
+            # A --pillar run selects fewer choices and would clear ones a full run selected.
+            print(PillarFilter.WA_TOOL_SKIPPED.format('WAFS2027'))
+            return
+
         waTools = WATools2027()
         if waTools.preCheck(tmpParams):
             self.WATools = waTools
