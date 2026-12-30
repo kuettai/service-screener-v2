@@ -137,7 +137,8 @@ Deprecated aliases (work for one release, then removed): `list_rules`,
 Every scan that writes to the store also saves a dated snapshot of that service,
 `<service>.snapshots/<YYYYmmddTHHMMSSZ>.json` (failed rows and the resource list,
 0600). The last 30 per service are kept; `SSV2_MCP_SNAPSHOTS=<0..1000>` changes it, 0
-turns them off. `diff_scans` with `since` (`30m`, `24h`, `7d`, `2w`, or an ISO date or
+turns them off. Single-check scans keep one snapshot per UTC day after the last full
+scan (the latest one), so they cannot push older full-scan snapshots out. `diff_scans` with `since` (`30m`, `24h`, `7d`, `2w`, or an ISO date or
 time, UTC when no zone is given) compares `b` (default `store`) with each service's
 newest snapshot taken at or before that time, in place of `a`. Services with no such
 snapshot show under `only_in_b`. A bad `since`, or no snapshot old enough, is refused

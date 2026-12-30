@@ -148,7 +148,7 @@ def put(account, region, service, results, check=None, errors=(), duration=0.0, 
         rec['resources'] = len(merged)
     _write(path, rec)
     try:
-        _snapshot(path, rec, now)
+        _snapshot(path, rec, now, check)
     except OSError:
         pass                    # the scan is saved; a missed snapshot only narrows since
     return rec
@@ -177,7 +177,7 @@ def _snapdir(path: Path) -> Path:
     return path.with_name(path.name[:-len('.json')] + '.snapshots')
 
 
-def _snapshot(path: Path, rec: dict, now: float):
+def _snapshot(path: Path, rec: dict, now: float, check=None):
     keep = snapshot_keep()
     if keep == 0:
         return
@@ -188,8 +188,26 @@ def _snapshot(path: Path, rec: dict, now: float):
                              if isinstance(v, (list, tuple)) and v and v[0] == -1}
                        for rid, rules in rec['results'].items() if isinstance(rules, dict)}
     slim['snapshot_at'] = iso(now)
+    slim['snapshot_kind'] = 'check' if check else 'service'
+    # A check scan replaces the newest snapshot when that one is also from a
+    # check scan of the same UTC day (the record is merged, so the new one holds
+    # its state too). Many quick check scans then cannot push older full-scan
+    # snapshots out of the last N. shortcut: within that day, since= sees only
+    # the latest check scan; keep each if finer drift is ever needed.
+    stamp = datetime.fromtimestamp(now, timezone.utc).strftime(_STAMP)
+    files = _snapfiles(d)
+    replace = None
+    if check and files and files[-1].name[:8] == stamp[:8] and files[-1].name != stamp + '.json':
+        last = _read(files[-1])
+        if last and last.get('snapshot_kind') == 'check':
+            replace = files[-1]
     # Same second: the later scan wins, which is the newer state anyway.
-    _write(d / (datetime.fromtimestamp(now, timezone.utc).strftime(_STAMP) + '.json'), slim)
+    _write(d / (stamp + '.json'), slim)
+    if replace is not None:
+        try:
+            replace.unlink()
+        except OSError:
+            pass
     for old in _snapfiles(d)[:-keep]:
         try:
             old.unlink()
@@ -248,10 +266,12 @@ def snapshot_records(account, cutoff):
             continue
         t0 = _stamp_epoch(files[0])
         oldest = t0 if oldest is None else min(oldest, t0)
-        hits = [f for f in files if _stamp_epoch(f) <= cutoff]
-        rec = _read(hits[-1]) if hits else None
-        if rec and rec.get('account') == account:
-            out.append(rec)
+        # Newest readable one at or before cutoff; a corrupt file is skipped.
+        for f in reversed([f for f in files if _stamp_epoch(f) <= cutoff]):
+            rec = _read(f)
+            if rec and rec.get('account') == account:
+                out.append(rec)
+                break
     return out, oldest
 
 

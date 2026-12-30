@@ -147,3 +147,37 @@ def test_diff_default_unchanged(home, monkeypatch):
     assert d['a'] == 'previous' and d['b'] == 'store'
     assert 'since' not in d and 'snapshots' not in d
     assert _ids(d, 'removed') == ['b2'] and d['counts']['new'] == 0
+
+
+def test_check_scans_do_not_push_out_the_baseline(home, monkeypatch):
+    """Many single-check scans must not rotate the old full-scan snapshot out:
+    a check scan replaces the newest snapshot of the same UTC day when that one
+    is also from a check scan."""
+    store.put(ACCT, 'us-east-1', 's3', {'b1': {'BucketVersioning': [-1, 'off'], 'BucketLogging': [-1, 'off']}},
+              now=NOW - 8 * DAY)
+    for i in range(40):                          # 40 check scans, 30 minutes apart, from 2 days ago
+        store.put(ACCT, 'us-east-1', 's3', {'b1': {'BucketLogging': [-1, 'off']}}, check='BucketLogging',
+                  now=NOW - 2 * DAY + i * 1800)
+    monkeypatch.setattr(store.time, 'time', lambda: NOW)
+    d = diff({'since': '7d'})
+    assert d['snapshots'][0]['snapshot_at'] == '2026-12-22T12:00:00Z'
+    files = sorted(p.name for p in snapdir(home).iterdir())
+    # the full scan, and the last check scan of each UTC day (the 40 cross midnight)
+    assert files == ['20261222T120000Z.json', '20261228T233000Z.json', '20261229T073000Z.json']
+    # a full scan after check scans is never merged away, and a check scan after it starts a new one
+    store.put(ACCT, 'us-east-1', 's3', {'b1': {}}, now=NOW - DAY)
+    store.put(ACCT, 'us-east-1', 's3', {'b1': {}}, check='BucketLogging', now=NOW - DAY + 60)
+    store.put(ACCT, 'us-east-1', 's3', {'b1': {}}, check='BucketLogging', now=NOW - DAY + 120)
+    files = sorted(p.name for p in snapdir(home).iterdir())
+    assert files[-2:] == ['20261229T120000Z.json', '20261229T120200Z.json']
+
+
+def test_corrupt_snapshot_falls_back(home, monkeypatch):
+    """An unreadable snapshot is skipped: the next older good one is used."""
+    for days, status in [(10, -1), (8, -1), (1, 1)]:
+        store.put(ACCT, 'us-east-1', 's3', {'b1': {'BucketVersioning': [status, 'x']}}, now=NOW - days * DAY)
+    (snapdir(home) / '20261222T120000Z.json').write_text('{not json')
+    monkeypatch.setattr(store.time, 'time', lambda: NOW)
+    d = diff({'since': '7d'})
+    assert d['snapshots'][0]['snapshot_at'] == '2026-12-20T12:00:00Z'
+    assert _ids(d, 'fixed') == ['b1']
