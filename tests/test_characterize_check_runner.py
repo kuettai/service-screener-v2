@@ -65,6 +65,9 @@ def _install(monkeypatch, service, behaviour):
         def setRules(self, rules):
             calls.append(('setRules', rules))
 
+        def setChecks(self, checks):
+            calls.append(('setChecks', checks))
+
         def advise(self):
             cw = Config.get('CWClient')
             calls.append(('advise', {
@@ -119,10 +122,12 @@ def test_result_key_runs_every_check_and_keeps_only_that_key(monkeypatch):
     assert res.flagged() == ['Bucket::a']
 
 
-def test_method_name_sets_rules_and_keeps_every_key_it_returned(monkeypatch):
+def test_method_name_sets_checks_and_keeps_every_key_it_returned(monkeypatch):
+    # A method name that is no result key runs just that method (setChecks);
+    # setRules would filter rows, and 'Foo' is no row's key.
     calls = _install(monkeypatch, 'zzstub', _resp())
     res = _run('zzstub', check='Foo')
-    assert ('setRules', 'Foo') in calls
+    assert ('setChecks', ['Foo']) in calls and not any(c[0] == 'setRules' for c in calls)
     assert res.results == {k: v['results'] for k, v in _resp().items()}
 
 
@@ -206,7 +211,7 @@ def test_unknown_check_sets_no_rules_and_gives_empty_results(monkeypatch):
 def test_method_name_match_is_case_insensitive(monkeypatch):
     calls = _install(monkeypatch, 'zzstub', _resp())
     _run('zzstub', check='fOO')
-    assert ('setRules', 'fOO') in calls
+    assert ('setChecks', ['fOO']) in calls
 
 
 def test_unknown_service_raises_module_not_found():
@@ -238,4 +243,4 @@ def test_check_runner_uses_the_full_scan_setup(monkeypatch):
     monkeypatch.setattr(Screener, 'prepareServiceRegion',
                         staticmethod(lambda *a: seen.append(a) or real(*a)))
     _run('iam', check='Foo', region='eu-west-1')
-    assert seen == [('iam', 'GLOBAL', [], 'Foo')]
+    assert seen == [('iam', 'GLOBAL', [], None)]

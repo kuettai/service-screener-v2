@@ -9,6 +9,7 @@ Record:
   {"schema": 1, "account", "region", "service",
    "scanned_at": ISO time of the last full-service scan or null,
    "check_times": {check (lower case): ISO time} for scans of single checks,
+   "check_rules": {check (lower case): [rule keys (lower case) it covered]},
    "duration_s", "resources": count, "errors": [str],
    "results": {resource: {rule: [status, value]}}}   # every status, passes too
 
@@ -97,7 +98,9 @@ def _write(path: Path, rec: dict):
 
 def put(account, region, service, results, check=None, errors=(), duration=0.0, now=None):
     """Save one scan. A full-service scan replaces the record (the old one
-    becomes .prev.json). A single-check scan replaces only that check's rows."""
+    becomes .prev.json). A single-check scan replaces only that check's slice:
+    the rows of the rules it covered, on every resource. A resource the scan did
+    not return loses those rows (it no longer exists); rows of other rules stay."""
     now = time.time() if now is None else now
     path = _path(account, region, service)
     old = _read(path)
@@ -113,17 +116,25 @@ def put(account, region, service, results, check=None, errors=(), duration=0.0, 
         rec = old or {'schema': SCHEMA, 'account': account, 'region': region, 'service': service,
                       'scanned_at': None, 'check_times': {}, 'duration_s': 0, 'resources': 0,
                       'errors': [], 'results': {}}
+        # The slice this scan covers: the check's own key, every key it wrote
+        # (a driver method name writes other keys) and the keys it wrote last
+        # time (so a key no resource writes any more is still cleared).
+        checkRules = rec.get('check_rules') or {}
+        covered = {key} | {k.lower() for rules in results.values() for k in rules} | set(checkRules.get(key, []))
         merged = {}
         for rid, rules in rec['results'].items():
-            kept = {k: v for k, v in rules.items() if k.lower() != key}
-            if kept:
+            kept = {k: v for k, v in rules.items() if k.lower() not in covered}
+            # A resource this scan did not return is gone: drop its covered
+            # rows, keep the rows of checks that did not run.
+            if kept or rid in results:
                 merged[rid] = kept
         for rid, rules in results.items():
             merged.setdefault(rid, {}).update(rules)
         rec['results'] = merged
         rec['check_times'] = {**rec.get('check_times', {}), key: iso(now)}
+        rec['check_rules'] = {**checkRules, key: sorted(covered)}
         rec['errors'] = list(errors) or rec.get('errors', [])
-        rec['resources'] = max(rec.get('resources', 0), len(merged))
+        rec['resources'] = len(merged)
     _write(path, rec)
     return rec
 

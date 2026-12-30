@@ -84,6 +84,11 @@ class Service:
         rules = rules.lower().split('^')
         Config.set(self.RULESPREFIX, rules)
 
+    def setChecks(self, checks):
+        """utils/CheckRunner only: run just these _check methods (names
+        without '_check'), and keep every row they write."""
+        Config.set(self.__class__.__name__ + '::checks', [c.lower() for c in checks])
+
     def registerItems(self, objType, items, idFn=None):
         """Record the resources to be scanned for objType, return only those
         not already checkpointed done. Call before any expensive per-item
