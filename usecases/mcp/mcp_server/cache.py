@@ -123,8 +123,9 @@ class CacheManager:
                 # Account folders are 12-digit IDs; skip 'res' and other folders.
                 if entry.is_dir() and valid_account_id(entry.name):
                     api_file = entry / "api-full.json"
-                    if api_file.exists():
-                        return self._load_with_metadata(api_file)
+                    loaded = self._load_with_metadata(api_file) if api_file.exists() else None
+                    if loaded:
+                        return loaded
 
         if FORK_DIR.exists():
             return self._load_from_fork()
@@ -136,12 +137,15 @@ class CacheManager:
         cached = self.get_scan_results(account_id)
         return cached["age_seconds"] if cached else None
 
-    def _load_with_metadata(self, path: Path) -> dict:
-        """Load JSON and attach cache metadata."""
-        with open(path) as f:
-            data = json.load(f)
+    def _load_with_metadata(self, path: Path) -> dict | None:
+        """Load JSON and attach cache metadata. A corrupt or half-written file is None."""
+        try:
+            with open(path) as f:
+                data = json.load(f)
+            mtime = path.stat().st_mtime
+        except (OSError, json.JSONDecodeError):
+            return None
 
-        mtime = path.stat().st_mtime
         return {
             "source": str(path),
             "scanned_at": datetime.fromtimestamp(mtime, timezone.utc).replace(tzinfo=None).isoformat() + "Z",

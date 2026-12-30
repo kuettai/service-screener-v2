@@ -65,6 +65,8 @@ Tools (14): `list_rules`, `get_rule_detail`, `list_supported_services`,
 - `run_scan` always starts a fresh scan (`--resume 0`), so a cut-short or earlier scan never
   blocks the next one. The scan runs with no stdin, so it never waits on a prompt.
 - `run_scan` returns at once. Poll `get_scan_status` until it is done.
+- One scan at a time. While one runs, `run_scan` returns `already_running` and the read
+  tools return `scan_running` (the old results are already gone).
 - Results are read from `adminlte/aws/<account-id>/api-full.json`, else from `__fork/`
   (the last run's per-service results). `get_findings` and `get_summary` take an
   `account_id`; with it, only that account's report is read.

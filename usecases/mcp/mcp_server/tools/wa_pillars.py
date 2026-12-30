@@ -146,6 +146,11 @@ async def handle_tool(name: str, arguments: dict) -> list[TextContent]:
 
 async def _ensure_cache(args: dict) -> dict | None:
     """Get cache, optionally triggering a scan if missing."""
+    # A running scan has already removed the old results and is writing new
+    # ones: what is on disk now is partial.
+    if get_scan_progress()["status"] == "running":
+        return {"error": "A scan is still running. Poll get_scan_status, then ask again."}
+
     cached = cache_manager.get_scan_results()
     if cached:
         return cached
@@ -153,9 +158,6 @@ async def _ensure_cache(args: dict) -> dict | None:
     auto_scan = args.get("auto_scan", True)
     if not auto_scan:
         return None
-
-    if get_scan_progress()["status"] == "running":
-        return {"error": "A scan started by run_scan is still running. Poll get_scan_status, then ask again."}
 
     async with _scan_lock:
         cached = cache_manager.get_scan_results()

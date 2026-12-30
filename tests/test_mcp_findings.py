@@ -293,3 +293,62 @@ def test_auto_scan_refuses_while_run_scan_is_running(server, monkeypatch):
     monkeypatch.setattr(wa, 'run_scan', lambda **kw: pytest.fail('must not scan'))
     out = _call(wa.handle_tool, 'get_wa_score', {})
     assert out['status'] == 'scan_error' and 'still running' in out['message']
+
+
+# --- One scan at a time, and no partial results while it runs ---
+
+def test_run_scan_tool_refused_while_auto_scan_runs(server, monkeypatch):
+    """A WA auto-scan (sync run_scan in a thread) and the run_scan tool share one lock."""
+    import threading
+    mods, _, _ = server
+    scanner = mods['scanner']
+    started, release = threading.Event(), threading.Event()
+
+    def fake_run(cmd, **kw):
+        started.set()
+        release.wait(5)
+        return type('R', (), {'returncode': 0, 'stdout': '', 'stderr': ''})()
+
+    monkeypatch.setattr(scanner.subprocess, 'run', fake_run)
+    monkeypatch.setattr(scanner.subprocess, 'Popen', lambda *a, **k: pytest.fail('second scan started'))
+    t = threading.Thread(target=scanner.run_scan, kwargs={'regions': ['us-east-1']})
+    t.start()
+    try:
+        assert started.wait(5)
+        assert scanner.get_scan_progress()['status'] == 'running'
+        out = _call(mods['tools.scan'].handle_tool, 'run_scan', {'regions': ['us-east-1']})
+        assert out['status'] == 'already_running'
+        with pytest.raises(scanner.ScanError, match='already running'):
+            scanner.run_scan(regions=['us-east-1'])
+    finally:
+        release.set()
+        t.join(5)
+    assert not scanner.scan_running()
+
+
+def test_reads_refused_while_a_scan_runs(server, monkeypatch):
+    mods, fork, _ = server
+    _fork_fixture(fork)  # partial on-disk results a running scan would leave
+    scanner = mods['scanner']
+    assert scanner._busy.acquire(blocking=False)
+    try:
+        h = mods['tools.findings'].handle_tool
+        assert _call(h, 'get_findings', {})['status'] == 'scan_running'
+        assert _call(h, 'get_summary', {})['status'] == 'scan_running'
+        out = _call(mods['tools.wa_pillars'].handle_tool, 'get_security_risks', {})
+        assert 'still running' in json.dumps(out)
+        assert _call(mods['tools.scan'].handle_tool, 'get_scan_status', {})['status'] == 'running'
+    finally:
+        scanner._busy.release()
+    assert _call(mods['tools.findings'].handle_tool, 'get_findings', {})['total_findings'] == TOTAL
+
+
+def test_half_written_api_full_falls_back_to_fork(server):
+    mods, fork, adminlte = server
+    _fork_fixture(fork)
+    (adminlte / ACCOUNT).mkdir()
+    (adminlte / ACCOUNT / 'api-full.json').write_text('{"s3": {"detail": {"us-east-1": ')
+    cached = mods['cache'].cache_manager.get_scan_results()
+    assert cached['source'] == str(fork)
+    assert mods['cache'].cache_manager.get_scan_results(ACCOUNT) is None
+    assert _call(mods['tools.findings'].handle_tool, 'get_findings', {})['total_findings'] == TOTAL

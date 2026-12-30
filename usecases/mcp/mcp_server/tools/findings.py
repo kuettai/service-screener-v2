@@ -8,6 +8,7 @@ import json
 from mcp.types import Tool, TextContent, ToolAnnotations
 
 from cache import cache_manager
+from scanner import get_scan_progress
 
 # Category code → pillar
 CATEGORY_MAP = {
@@ -103,6 +104,16 @@ async def handle_tool(name: str, arguments: dict) -> list[TextContent]:
     return [TextContent(type="text", text=f"Unknown findings tool: {name}")]
 
 
+def _scan_running_reply() -> list[TextContent] | None:
+    """While a scan runs, the old results are gone and the new ones partial."""
+    if get_scan_progress()["status"] != "running":
+        return None
+    return [TextContent(type="text", text=json.dumps({
+        "status": "scan_running",
+        "message": "A scan is still running. Poll get_scan_status, then ask again.",
+    }))]
+
+
 async def _handle_get_findings(args: dict) -> list[TextContent]:
     status = args.get("status")
     if status and status.lower() != "fail":
@@ -110,6 +121,9 @@ async def _handle_get_findings(args: dict) -> list[TextContent]:
             "status": "invalid_status",
             "message": "Only status 'Fail' is supported: scan results hold failed checks only.",
         }))]
+
+    if busy := _scan_running_reply():
+        return busy
 
     account_id = args.get("account_id")
     cached = cache_manager.get_scan_results(account_id)
@@ -150,6 +164,9 @@ async def _handle_get_findings(args: dict) -> list[TextContent]:
 
 
 async def _handle_get_summary(args: dict) -> list[TextContent]:
+    if busy := _scan_running_reply():
+        return busy
+
     account_id = args.get("account_id")
     cached = cache_manager.get_scan_results(account_id)
 

@@ -142,8 +142,9 @@ File: `~/.kiro/settings/mcp.json` (all workspaces) or `.kiro/settings/mcp.json` 
 
 ### Claude Desktop
 
-File: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or
-`%APPDATA%\Claude\claude_desktop_config.json` (Windows). Restart Claude Desktop after editing.
+File: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS),
+`%APPDATA%\Claude\claude_desktop_config.json` (Windows) or
+`~/.config/Claude/claude_desktop_config.json` (Linux). Restart Claude Desktop after editing.
 
 ```json
 {
@@ -164,11 +165,15 @@ File: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) 
 
 ```bash
 claude mcp add --scope user \
-  --env AWS_PROFILE=your-profile --env AWS_DEFAULT_REGION=ap-southeast-1 \
-  service-screener -- \
+  --env AWS_PROFILE=your-profile AWS_DEFAULT_REGION=ap-southeast-1 \
+  --transport stdio service-screener -- \
   /ABS/PATH/service-screener-v2/.venv/bin/python \
   /ABS/PATH/service-screener-v2/usecases/mcp/mcp_server/server.py
 ```
+
+Keep the transport option between the env pairs and the server name. The env
+option takes several `KEY=value` pairs, so Claude Code reads a name right after
+them as one more pair and refuses it.
 
 Or put the Claude Desktop block above in `.mcp.json` at the root of a project.
 Check it with `claude mcp list`.
@@ -203,6 +208,7 @@ File: `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project).
 {
   "mcpServers": {
     "service-screener": {
+      "type": "stdio",
       "command": "/ABS/PATH/service-screener-v2/.venv/bin/python",
       "args": ["/ABS/PATH/service-screener-v2/usecases/mcp/mcp_server/server.py"],
       "env": {
@@ -320,6 +326,7 @@ Tool call → adminlte/aws/{account_id}/api-full.json   (full report; any accoun
 - One scan produces findings for **all pillars** — subsequent queries are filtered reads
 - Cache age returned in every response so the client can decide freshness
 - `run_scan` is non-blocking — starts in background, returns immediately
+- One scan at a time: while a scan runs (from `run_scan` or a WA tool), `run_scan` returns `already_running` and the read tools return `scan_running`, because the scan has removed the old results
 - `get_scan_status` reports progress (completed services / total), or the age and source of cached results
 
 ## How It Differs from Prowler
@@ -358,6 +365,7 @@ ls frameworks/        # Each directory = a supported framework
 | `ModuleNotFoundError: multiprocess` | Missing SS dependencies | `pip install -r requirements.txt` |
 | `FileNotFoundError: adminlte/aws` | Wrong working directory | Server auto-resolves paths; ensure the `usecases/mcp/mcp_server/server.py` path is correct |
 | 0 findings returned | No failed checks, or wrong account | Check `adminlte/aws/{account_id}/api-full.json` or `__fork/` exists; call `get_scan_status` |
+| `scan_running` or `already_running` | A scan is running; its results are not complete yet | Poll `get_scan_status` until it is done |
 | WA tool slow on first call | No cached results, so it runs a full scan (stops after 600 s) | Call `run_scan` with `services` first and poll `get_scan_status` |
 | `InvalidClientTokenId` | No/wrong AWS credentials | Set `AWS_PROFILE` or configure `~/.aws/credentials` |
 
