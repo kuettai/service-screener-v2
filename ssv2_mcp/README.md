@@ -61,8 +61,9 @@ it is installed from, `SSV2_HOME=<clone>`, then that bundled copy. `doctor` says
 
 ## Register it with your MCP client
 
-`ssv2-mcp install <client>` prints the config with absolute paths, and the file to put
-it in. It writes nothing. Clients: `kiro`, `claude-desktop`, `claude-code`, `q-cli`,
+`ssv2-mcp install <client>` prints the config with absolute paths (for example
+`<venv>/bin/ssv2-mcp` after pip, `~/.local/bin/ssv2-mcp` after `uv tool install`), and
+the file to put it in. It writes nothing. Clients: `kiro`, `claude-desktop`, `claude-code`, `q-cli`,
 `cursor`. Add `--profile <name>` and `--region <region>` to set `AWS_PROFILE` and
 `AWS_DEFAULT_REGION` for the server.
 
@@ -90,10 +91,32 @@ ssv2-mcp install kiro --profile readonly --region ap-southeast-1
 | Kiro | `~/.kiro/settings/mcp.json` (all workspaces) or `.kiro/settings/mcp.json` (one workspace) |
 | Claude Desktop | macOS `~/Library/Application Support/Claude/claude_desktop_config.json`, Windows `%APPDATA%\Claude\claude_desktop_config.json`, Linux `~/.config/Claude/claude_desktop_config.json` |
 | Claude Code | `ssv2-mcp install claude-code` prints a `claude mcp add ...` command; or the JSON in `.mcp.json` |
-| Amazon Q Developer CLI | the `mcpServers` key of an agent file in `~/.aws/amazonq/cli-agents/` |
+| Amazon Q Developer CLI / Kiro CLI | the `mcpServers` key of an agent file (`~/.aws/amazonq/cli-agents/` for `q`, `~/.kiro/agents/` or `.kiro/agents/` for `kiro-cli`), or the Kiro `mcp.json` above |
 | Cursor | `~/.cursor/mcp.json` or `.cursor/mcp.json`; the block has `"type": "stdio"` |
 
+`tools/list` shows 26 tools: the 12 below plus the 14 deprecated aliases.
+
 The server name is `service-screener`, as before, so it replaces the old entry.
+
+### On the AWS Emulator
+
+Start the emulator on 127.0.0.1 (see `scripts/e2e-emulator.sh`), then give the server
+the same env as `utils/CheckRunner.emulatorSession()`, with your port:
+
+```json
+"env": {
+  "AWS_ENDPOINT_URL": "https://127.0.0.1:9297",
+  "AWS_SHARED_CREDENTIALS_FILE": "/home/me/.aws/emulator/9297/emulator_credentials",
+  "AWS_CONFIG_FILE": "/home/me/.aws/emulator/9297/config",
+  "AWS_CA_BUNDLE": "/home/me/.aws/emulator/9297/ca.pem",
+  "AWS_EC2_METADATA_DISABLED": "true",
+  "AWS_DISABLE_HOST_PREFIX_INJECTION": "true",
+  "AWS_REGION": "us-east-1",
+  "AWS_DEFAULT_REGION": "us-east-1"
+}
+```
+
+Do not set `AWS_PROFILE` with it. `ssv2-mcp doctor` prints `AWS_ENDPOINT_URL is set: ...`.
 
 ## Tools
 
@@ -103,7 +126,7 @@ marker stack. Those tools have `readOnlyHint: false`, `destructiveHint: false`.
 | Tool | Does | May scan |
 |---|---|---|
 | `scan` | Scan `services` in `regions` (or one `check` of one service) | yes |
-| `triage_scan` | Scan the `foundation` group (11 services, `utils/scan_groups.json`) in one region, return top risks | yes |
+| `triage_scan` | Scan the `foundation` group (11 services, `utils/scan_groups.json`) in one region, return top risks; optional `pillar` narrows them to one pillar | yes |
 | `scan_status` | Running and queued scans, recent results, store coverage and age, marker stacks, loaded reports | no |
 | `findings` | Failed checks, filtered (services, regions, severity, pillar, rule) and paged | yes, for `services` given |
 | `summary` | Counts by service, pillar and severity | yes, for `services` given |
@@ -113,7 +136,7 @@ marker stack. Those tools have `readOnlyHint: false`, `destructiveHint: false`.
 | `ship_kpis` | SHIP KPI block (PBMY `kpi`) | yes, for `services` given |
 | `remediation_plan` | Ordered fix plan, markdown and steps; text only, never runs a command | yes, for `services` given |
 | `load_report` | Load a full report from disk; returns a `report_id` | no |
-| `diff_scans` | New, fixed, removed (resource deleted) and unchanged findings between two sources | no |
+| `diff_scans` | New, fixed, removed (resource deleted) and unchanged findings between two sources: `a` (default `previous`) and `b` (default `store`) | no |
 
 Read tools take `source`: `store` (default), `previous` (the scan before the last of
 each service) or a `report_id`. Every answer lists `coverage`: what was scanned, where

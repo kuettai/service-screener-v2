@@ -91,9 +91,11 @@ TOOLS = [
     Tool(name='triage_scan', annotations=MAY_SCAN,
          description=("Quick first look: scan the 'foundation' group (iam, accessanalyzer, cloudtrail, config, "
                       'guardduty, securityhub, inspector, kms, secretsmanager, acm, wafv2) in one region and '
-                      'return the top risks.'),
+                      'return the top risks. Optional pillar narrows the summary and top risks to one pillar.'),
          inputSchema=_schema({'region': {'type': 'string'}}, P_SCAN,
-                             {'n': {'type': 'integer', 'minimum': 1, 'maximum': 50, 'default': 10}})),
+                             {'n': {'type': 'integer', 'minimum': 1, 'maximum': 50, 'default': 10}},
+                             {'pillar': {**P_FILTER['pillar'], 'enum': [p for p in P_FILTER['pillar']['enum'] if p != 'Text'],
+                                         'description': 'Only this pillar.'}})),
     Tool(name='scan_status', annotations=READ,
          description='Running and queued scans, recent scan results, what the store covers and its age, the marker stacks made, and loaded reports.',
          inputSchema=_schema(P_ACCOUNT)),
@@ -295,15 +297,18 @@ class Handlers:
         reg = validate.region(args['region']) if args.get('region') else None
         sa = self._scan_args(args)
         n = validate.int_range(args.get('n'), 10, 1, 50, 'n')
+        pillar = validate.pillar(args.get('pillar'), [p for p in catalog.PILLARS.values() if p != 'Text'])
         scans = await self.engine.ensure(svcs, [reg] if reg else None, sa['profile'], None,
                                          sa['max_age'], sa['force'], sa['wait'])
         recs = await asyncio.to_thread(store.records, scans['account'])
         view = results.view_from_records(recs)
         regs = sorted({i['region'] for i in scans['items'] if i['region'] != 'GLOBAL'})
         flt = {'services': svcs, 'regions': regs}
-        rows = results.filter_rows(view.rows, svcs, regs)
+        rows = results.filter_rows(view.rows, svcs, regs, pillar=pillar)
         out = self._envelope(view, scans, flt)
         out['group'] = FOUNDATION
+        if pillar:
+            out['pillar'] = pillar
         out['summary'] = results.summary(rows)
         out['top_risks'] = results.top_risks(view, rows, n)
         return out
