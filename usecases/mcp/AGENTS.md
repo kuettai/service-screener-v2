@@ -65,8 +65,10 @@ Tools (14): `list_rules`, `get_rule_detail`, `list_supported_services`,
 - `run_scan` always starts a fresh scan (`--resume 0`), so a cut-short or earlier scan never
   blocks the next one. The scan runs with no stdin, so it never waits on a prompt.
 - `run_scan` returns at once. Poll `get_scan_status` until it is done.
-- Results are read from `adminlte/aws/<account-id>/api-full.json` and cached in
-  `.mcp_cache/` at the repo root.
+- Results are read from `adminlte/aws/<account-id>/api-full.json`, else from `__fork/`
+  (the last run's per-service results). `get_findings` and `get_summary` take an
+  `account_id`; with it, only that account's report is read.
+- The 6 WA tools run a full scan when nothing is cached, so they are not read-only.
 
 ## Verify
 
@@ -100,11 +102,10 @@ about `list_tools` means `mcp` 2.x is installed.
 ## Clean up
 
 ```bash
-rm -rf .mcp_cache
 rm -f "${TMPDIR:-/tmp}/ssv2-mcp-check.py"
 ```
 
-`.mcp_cache/` is not in `.gitignore`; do not commit it. Remove the `service-screener`
+Older versions made an empty `.mcp_cache/` at the repo root; delete it if it is there. Remove the `service-screener`
 entry from your MCP client config. A scan leaves the same files as a normal run
 (`output.zip`, `adminlte/aws/<account-id>/`, `__fork/`, `logs/`) and the same `ssv2-*`
 marker stack. Delete them when the user is done.
@@ -116,8 +117,8 @@ The server is free. A scan costs the same as a normal run: under $0.01 in most a
 ## Safety
 
 - stdio only. It opens no network port. Do not wrap it in an HTTP bridge on a public address.
-- Give it read-only credentials. `run_scan` is the one tool that is not read-only: it runs a
-  scan, which creates the empty `ssv2-*` CloudFormation marker stack. The stack stays after
+- Give it read-only credentials. `run_scan` and the 6 WA tools are not read-only: they can
+  run a scan, which creates the empty `ssv2-*` CloudFormation marker stack. The stack stays after
   the scan; see Clean up in the root `AGENTS.md`.
 - One account only: the account of the credentials it inherits. Check it with
   `aws sts get-caller-identity` before the first `run_scan`.

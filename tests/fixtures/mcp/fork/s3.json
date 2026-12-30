@@ -1,0 +1,488 @@
+{
+ "us-east-1": {
+  "Account::Control": {
+   "S3AccountPublicAccessBlock": [
+    0,
+    "Unable to evaluate (EndpointConnectionError)"
+   ],
+   "S3MultiRegionAccessPointBPA": [
+    0,
+    "Unable to evaluate (EndpointConnectionError)"
+   ],
+   "StorageLens": [
+    0,
+    "Unable to evaluate (EndpointConnectionError)"
+   ]
+  },
+  "Bucket::ss-test-s3-acceleration-disabled-1798602484": {
+   "AccessControlList": [
+    -1,
+    "Enabled"
+   ],
+   "BucketLifecycle": [
+    -1,
+    "Off"
+   ],
+   "BucketLogging": [
+    -1,
+    "Off"
+   ],
+   "BucketOwnerEnforced": [
+    1,
+    "On"
+   ],
+   "BucketReplication": [
+    -1,
+    "Off"
+   ],
+   "BucketVersioning": [
+    -1,
+    "Off"
+   ],
+   "CloudWatchRequestMetrics": [
+    -1,
+    "Off"
+   ],
+   "EventNotification": [
+    -1,
+    "Off"
+   ],
+   "MFADelete": [
+    -1,
+    "Off"
+   ],
+   "ObjectLock": [
+    -1,
+    "Off"
+   ],
+   "ObjectsInIntelligentTier": [
+    1,
+    "No Objects (bucket default storage class is STANDARD)"
+   ],
+   "PublicAccessBlock": [
+    1,
+    "On"
+   ],
+   "PublicAccessDocumentation": [
+    1,
+    "Not public or documented"
+   ],
+   "PublicReadAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "PublicWriteAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "SSECBlocking": [
+    -1,
+    "Default encryption set but no policy blocking SSE-C"
+   ],
+   "SSEWithKMS": [
+    1,
+    "On"
+   ],
+   "ServerSideEncrypted": [
+    1,
+    "On"
+   ],
+   "TlsEnforced": [
+    -1,
+    "Off"
+   ],
+   "TransferAcceleration": [
+    -1,
+    "Off"
+   ],
+   "UnpredictableBucketNames": [
+    -1,
+    "Predictable: sequential numbers, common word: test"
+   ],
+   "WildcardPrincipalsActions": [
+    1,
+    "No risky wildcards"
+   ],
+   "macieBucketsNotMonitored": [
+    0,
+    "Unable to evaluate (NotImplemented)"
+   ]
+  },
+  "Bucket::ss-test-s3-acceleration-enabled-1798602484": {
+   "AccessControlList": [
+    -1,
+    "Enabled"
+   ],
+   "BucketLifecycle": [
+    -1,
+    "Off"
+   ],
+   "BucketLogging": [
+    -1,
+    "Off"
+   ],
+   "BucketOwnerEnforced": [
+    1,
+    "On"
+   ],
+   "BucketReplication": [
+    -1,
+    "Off"
+   ],
+   "BucketVersioning": [
+    -1,
+    "Off"
+   ],
+   "CloudWatchRequestMetrics": [
+    -1,
+    "Off"
+   ],
+   "EventNotification": [
+    -1,
+    "Off"
+   ],
+   "MFADelete": [
+    -1,
+    "Off"
+   ],
+   "ObjectLock": [
+    -1,
+    "Off"
+   ],
+   "ObjectsInIntelligentTier": [
+    1,
+    "No Objects (bucket default storage class is STANDARD)"
+   ],
+   "PublicAccessBlock": [
+    1,
+    "On"
+   ],
+   "PublicAccessDocumentation": [
+    1,
+    "Not public or documented"
+   ],
+   "PublicReadAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "PublicWriteAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "SSECBlocking": [
+    -1,
+    "Default encryption set but no policy blocking SSE-C"
+   ],
+   "SSEWithKMS": [
+    1,
+    "On"
+   ],
+   "ServerSideEncrypted": [
+    1,
+    "On"
+   ],
+   "TlsEnforced": [
+    -1,
+    "Off"
+   ],
+   "TransferAcceleration": [
+    1,
+    "On"
+   ],
+   "UnpredictableBucketNames": [
+    -1,
+    "Predictable: sequential numbers, common word: test"
+   ],
+   "WildcardPrincipalsActions": [
+    1,
+    "No risky wildcards"
+   ],
+   "macieBucketsNotMonitored": [
+    0,
+    "Unable to evaluate (NotImplemented)"
+   ]
+  },
+  "Bucket::ss-test-s3-acl-enforced-1798602484": {
+   "AccessControlList": [
+    -1,
+    "Enabled"
+   ],
+   "BucketLifecycle": [
+    -1,
+    "Off"
+   ],
+   "BucketLogging": [
+    -1,
+    "Off"
+   ],
+   "BucketOwnerEnforced": [
+    1,
+    "On"
+   ],
+   "BucketReplication": [
+    -1,
+    "Off"
+   ],
+   "BucketVersioning": [
+    -1,
+    "Off"
+   ],
+   "CloudWatchRequestMetrics": [
+    -1,
+    "Off"
+   ],
+   "EventNotification": [
+    -1,
+    "Off"
+   ],
+   "MFADelete": [
+    -1,
+    "Off"
+   ],
+   "ObjectLock": [
+    -1,
+    "Off"
+   ],
+   "ObjectsInIntelligentTier": [
+    1,
+    "No Objects (bucket default storage class is STANDARD)"
+   ],
+   "PublicAccessBlock": [
+    1,
+    "On"
+   ],
+   "PublicAccessDocumentation": [
+    1,
+    "Not public or documented"
+   ],
+   "PublicReadAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "PublicWriteAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "SSECBlocking": [
+    -1,
+    "Default encryption set but no policy blocking SSE-C"
+   ],
+   "SSEWithKMS": [
+    1,
+    "On"
+   ],
+   "ServerSideEncrypted": [
+    1,
+    "On"
+   ],
+   "TlsEnforced": [
+    -1,
+    "Off"
+   ],
+   "TransferAcceleration": [
+    -1,
+    "Off"
+   ],
+   "UnpredictableBucketNames": [
+    -1,
+    "Predictable: sequential numbers, common word: test"
+   ],
+   "WildcardPrincipalsActions": [
+    1,
+    "No risky wildcards"
+   ],
+   "macieBucketsNotMonitored": [
+    0,
+    "Unable to evaluate (NotImplemented)"
+   ]
+  },
+  "Bucket::ss-test-s3-acl-not-enforced-1798602484": {
+   "AccessControlList": [
+    -1,
+    "Enabled"
+   ],
+   "BucketLifecycle": [
+    -1,
+    "Off"
+   ],
+   "BucketLogging": [
+    -1,
+    "Off"
+   ],
+   "BucketOwnerEnforced": [
+    1,
+    "On"
+   ],
+   "BucketReplication": [
+    -1,
+    "Off"
+   ],
+   "BucketVersioning": [
+    -1,
+    "Off"
+   ],
+   "CloudWatchRequestMetrics": [
+    -1,
+    "Off"
+   ],
+   "EventNotification": [
+    -1,
+    "Off"
+   ],
+   "MFADelete": [
+    -1,
+    "Off"
+   ],
+   "ObjectLock": [
+    -1,
+    "Off"
+   ],
+   "ObjectsInIntelligentTier": [
+    1,
+    "No Objects (bucket default storage class is STANDARD)"
+   ],
+   "PublicAccessBlock": [
+    1,
+    "On"
+   ],
+   "PublicAccessDocumentation": [
+    1,
+    "Not public or documented"
+   ],
+   "PublicReadAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "PublicWriteAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "SSECBlocking": [
+    -1,
+    "Default encryption set but no policy blocking SSE-C"
+   ],
+   "SSEWithKMS": [
+    1,
+    "On"
+   ],
+   "ServerSideEncrypted": [
+    1,
+    "On"
+   ],
+   "TlsEnforced": [
+    -1,
+    "Off"
+   ],
+   "TransferAcceleration": [
+    -1,
+    "Off"
+   ],
+   "UnpredictableBucketNames": [
+    -1,
+    "Predictable: sequential numbers, common word: test"
+   ],
+   "WildcardPrincipalsActions": [
+    1,
+    "No risky wildcards"
+   ],
+   "macieBucketsNotMonitored": [
+    0,
+    "Unable to evaluate (NotImplemented)"
+   ]
+  },
+  "Bucket::ss-test-s3-bucket-001-1798602484": {
+   "AccessControlList": [
+    -1,
+    "Enabled"
+   ],
+   "BucketLifecycle": [
+    -1,
+    "Off"
+   ],
+   "BucketLogging": [
+    -1,
+    "Off"
+   ],
+   "BucketOwnerEnforced": [
+    1,
+    "On"
+   ],
+   "BucketReplication": [
+    -1,
+    "Off"
+   ],
+   "BucketVersioning": [
+    -1,
+    "Off"
+   ],
+   "CloudWatchRequestMetrics": [
+    -1,
+    "Off"
+   ],
+   "EventNotification": [
+    -1,
+    "Off"
+   ],
+   "MFADelete": [
+    -1,
+    "Off"
+   ],
+   "ObjectLock": [
+    -1,
+    "Off"
+   ],
+   "ObjectsInIntelligentTier": [
+    1,
+    "No Objects (bucket default storage class is STANDARD)"
+   ],
+   "PublicAccessBlock": [
+    1,
+    "On"
+   ],
+   "PublicAccessDocumentation": [
+    1,
+    "Not public or documented"
+   ],
+   "PublicReadAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "PublicWriteAccessBlock": [
+    1,
+    "Prohibited"
+   ],
+   "SSECBlocking": [
+    -1,
+    "Default encryption set but no policy blocking SSE-C"
+   ],
+   "SSEWithKMS": [
+    1,
+    "On"
+   ],
+   "ServerSideEncrypted": [
+    1,
+    "On"
+   ],
+   "TlsEnforced": [
+    -1,
+    "Off"
+   ],
+   "TransferAcceleration": [
+    -1,
+    "Off"
+   ],
+   "UnpredictableBucketNames": [
+    -1,
+    "Predictable: sequential numbers, common word: test"
+   ],
+   "WildcardPrincipalsActions": [
+    1,
+    "No risky wildcards"
+   ],
+   "macieBucketsNotMonitored": [
+    0,
+    "Unable to evaluate (NotImplemented)"
+   ]
+  }
+ }
+}

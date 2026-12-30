@@ -5,6 +5,7 @@ Supports both sync (blocking) and async (background) scan modes.
 Tracks progress by monitoring __fork/ directory for completed services.
 """
 
+import re
 import subprocess
 import sys
 import os
@@ -41,6 +42,11 @@ class ScanError(Exception):
     pass
 
 
+# AWS profile names: letters, digits and _+=,.@- ; never a leading '-', which
+# main.py would read as a flag.
+PROFILE_RE = re.compile(r"^[A-Za-z0-9_+=,.@][A-Za-z0-9_+=,.@-]{0,127}$")
+
+
 def _default_region(profile: str = None) -> str:
     """
     The region of the current AWS setup (AWS_REGION, AWS_DEFAULT_REGION, or the
@@ -68,6 +74,8 @@ def _build_scan_cmd(
     profile: str = None,
 ) -> list[str]:
     """Build the scan command list."""
+    if profile is not None and not PROFILE_RE.match(str(profile)):
+        raise ScanError(f"Invalid AWS profile name: {profile!r}")
     cmd = [sys.executable, str(MAIN_PY)]
 
     if not regions:

@@ -49,6 +49,10 @@ TOOLS = [
                     "items": {"type": "string"},
                     "description": "Compliance frameworks to evaluate (e.g., ['CIS', 'NIST']). Defaults to all.",
                 },
+                "profile": {
+                    "type": "string",
+                    "description": "AWS profile name from ~/.aws/config (optional). Defaults to the server's own AWS setup.",
+                },
             },
         },
     ),
@@ -110,6 +114,7 @@ async def _handle_run_scan(args: dict) -> list[TextContent]:
             regions=args.get("regions"),
             services=args.get("services"),
             frameworks=args.get("frameworks"),
+            profile=args.get("profile"),
         )
     except ScanError as e:
         result = {"status": "error", "error": str(e)}
@@ -145,19 +150,27 @@ async def _handle_scan_status(args: dict) -> list[TextContent]:
     if progress["status"] == "failed":
         return [TextContent(type="text", text=json.dumps(progress, indent=2))]
 
-    # No active scan — check cache
+    # No active scan — check cache. One lookup, so has_cached_results, the age
+    # and the recommendation always agree (any account when none is given,
+    # else __fork/ results of the last run).
     account_id = args.get("account_id")
-    has_cache = cache_manager.has_cache(account_id)
-    age = cache_manager.get_cache_age_seconds(account_id)
+    cached = cache_manager.get_scan_results(account_id)
+    age = cached["age_seconds"] if cached else None
+
+    if not cached:
+        recommendation = "No scan results found. Run a scan to get started."
+    elif age < 86400:
+        recommendation = "Results are fresh."
+    else:
+        recommendation = "Consider re-scanning — results are over 24 hours old."
 
     result = {
         "status": "idle",
-        "has_cached_results": has_cache,
+        "has_cached_results": cached is not None,
+        "source": cached["source"] if cached else None,
         "cache_age_seconds": age,
-        "cache_age_human": _humanize_seconds(age) if age else None,
-        "recommendation": "Results are fresh." if age and age < 86400
-            else "Consider re-scanning — results are over 24 hours old." if age
-            else "No scan results found. Run a scan to get started.",
+        "cache_age_human": _humanize_seconds(age) if cached else None,
+        "recommendation": recommendation,
     }
     return [TextContent(type="text", text=json.dumps(result, indent=2))]
 
