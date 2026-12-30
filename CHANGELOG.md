@@ -37,6 +37,7 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- `--crossAccounts` no longer exits 1 when the role list holds a role into the caller's own account. `main.py` reused one `CfnTrail`, which caches its stack name, so the second marker stack in that account got the same name. Now each account gets a new `CfnTrail` and its own `ssv2-<12 hex>` name, and `CfnTrail.createStack` picks a new name on `AlreadyExistsException` (up to 5 tries). The marker stack and its template do not change.
 - ElastiCache: `LatestInstance` no longer flags every node. The list of latest families held names such as `r7rg` instead of `r7g`, so nothing matched. `cache.c*` node types are now reported in full (`c7gn.large`, not `7gn.large`).
 - MCP server (`usecases/mcp/mcp_server/`):
   - Findings from `__fork/` (before `api-full.json` exists) were always 0. The `__fork/` rows are now joined with each service's `reporter.json`, and only failed rows (status -1) are kept, the same rows `api-full.json` holds. `get_findings`, `get_summary` and the WA tools now return them. Suppressions are not applied to `__fork/` rows.

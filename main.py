@@ -72,7 +72,6 @@ def main():
     RunWorkspace.clearOldAccountFolders()
 
     acctLoop = 0
-    cfnTrailObj = CfnTrail()
 
     for acctId, cred in rolesCred.items():
         acctLoop = acctLoop + 1
@@ -95,7 +94,9 @@ def main():
 
         mpeid = AccountTargets.readMpeId(cliOptions)
         if opts['testmode'] == False:
-            AccountTargets.createAuditMarker(cfnTrailObj, mpeid)
+            # A new CfnTrail per account: it caches its stack name, and the
+            # list can hold this account twice (default and a role into it).
+            AccountTargets.createAuditMarker(CfnTrail(), mpeid)
 
         scanAndReport(services, regions, frameworks, opts, enableEnrichment)
 
