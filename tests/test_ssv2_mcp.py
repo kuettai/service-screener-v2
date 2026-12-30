@@ -503,6 +503,114 @@ def test_explain_finding(filled):
     assert unknown['status'] == 'error'
 
 
+# --- fix format: Terraform and CDK snippets (remediation_iac.json) ------------
+
+IAC_DATA = os.path.join(REPO, 'ssv2_mcp', 'remediation_iac.json')
+PLAN_ALL = {'min_severity': 'Medium', 'limit': 100}
+
+
+@pytest.fixture
+def filled_iac(filled):
+    """The fixture store with one bucket failing SSEWithKMS: the emulator state
+    has none, and the rule has Terraform and CDK snippets."""
+    f = filled / ACCOUNT / 'us-east-1' / 's3.json'
+    rec = json.loads(f.read_text())
+    rid = next(k for k, r in sorted(rec['results'].items()) if 'SSEWithKMS' in r)
+    rec['results'][rid]['SSEWithKMS'] = [-1, 'Off']
+    f.write_text(json.dumps(rec))
+    return filled
+
+
+def _step(out, rule):
+    return next(s for s in out['steps'] if s['rule'] == rule)
+
+
+def _same(a, b):
+    # coverage carries age_seconds, which moves between two calls
+    return {k: v for k, v in a.items() if k != 'coverage'} == {k: v for k, v in b.items() if k != 'coverage'}
+
+
+@pytest.mark.parametrize('fmt', [{}, {'format': 'cli'}, {'format': ''}])
+def test_fix_format_default_output_unchanged(filled_iac, fmt):
+    plan = run(handlers().call('remediation_plan', PLAN_ALL))
+    assert _same(run(handlers().call('remediation_plan', {**PLAN_ALL, **fmt})), plan)
+    assert 'format' not in plan and 'review_note' not in plan
+    assert all('iac' not in s for s in plan['steps'])
+    ex = {'rule': 'SSEWithKMS', 'service': 's3'}
+    base = run(handlers().call('explain_finding', ex))
+    assert _same(run(handlers().call('explain_finding', {**ex, **fmt})), base)
+    assert not {'format', 'iac', 'review_note'} & set(base)
+
+
+def test_remediation_plan_terraform(filled_iac):
+    out = run(handlers().call('remediation_plan', {**PLAN_ALL, 'format': 'terraform'}))
+    assert out['format'] == 'terraform' and out['review_note'] == results.IAC_REVIEW_NOTE
+    data = json.load(open(IAC_DATA))['s3.SSEWithKMS']
+    fix = _step(out, 'SSEWithKMS')['iac']
+    assert fix['available'] is True and list(fix['snippets']) == ['terraform']
+    tf = fix['snippets']['terraform']
+    assert tf['resource'] == data['terraform']['resource'] and tf['set'] == data['terraform']['set']
+    assert tf['snippet'].startswith(f'resource "{tf["resource"]}" "<name>" {{')
+    assert 'sse_algorithm     = "aws:kms"' in tf['snippet'] and fix['note'] == data['note']
+    none = _step(out, 'FullAdminAccess')['iac']
+    assert none == {'available': False,
+                    'message': 'No Terraform fix for iam FullAdminAccess yet. Use the CLI command or the docs.'}
+    md = out['markdown']
+    assert results.IAC_REVIEW_NOTE in md and '```hcl' in md and 'Terraform (`aws_s3_bucket_server_side' in md
+    assert '```sh' not in md       # terraform only: no CLI commands in the markdown
+
+
+def test_remediation_plan_all_keeps_cli(filled_iac):
+    out = run(handlers().call('remediation_plan', {**PLAN_ALL, 'format': 'all'}))
+    fix = _step(out, 'SSEWithKMS')['iac']
+    assert list(fix['snippets']) == ['terraform', 'cdk-python', 'cdk-typescript']
+    assert fix['snippets']['cdk-python']['snippet'] == 'encryption=s3.BucketEncryption.KMS_MANAGED, bucket_key_enabled=True'
+    assert '```sh' in out['markdown'] and '```python' in out['markdown'] and '```typescript' in out['markdown']
+    cli = run(handlers().call('remediation_plan', PLAN_ALL))
+    assert [s['commands'] for s in out['steps']] == [s['commands'] for s in cli['steps']]
+    assert 'No Terraform, CDK Python, CDK TypeScript fix for iam FullAdminAccess' in out['markdown']
+
+
+def test_explain_finding_cdk(filled_iac):
+    out = run(handlers().call('explain_finding', {'rule': 'SSEWithKMS', 'service': 's3', 'format': 'cdk-typescript'}))
+    assert out['format'] == 'cdk-typescript' and out['review_note'] == results.IAC_REVIEW_NOTE
+    ts = out['iac']['snippets']['cdk-typescript']
+    assert ts == {'construct': 'aws_s3.Bucket', 'set': ts['snippet'], 'doc': ts['doc'],
+                  'snippet': 'encryption: s3.BucketEncryption.KMS_MANAGED, bucketKeyEnabled: true'}
+    no = run(handlers().call('explain_finding', {'rule': 'BucketVersioning', 'format': 'cdk-python'}))
+    assert no['iac'] == {'available': False,
+                         'message': 'No CDK Python fix for s3 BucketVersioning yet. Use the CLI command or the docs.'}
+    assert no['remediation'] == run(handlers().call('explain_finding', {'rule': 'BucketVersioning'}))['remediation']
+
+
+@pytest.mark.parametrize('bad', ['hcl', 'Terraform', 'cdk', 'cli\n', 5, ['terraform'], True])
+@pytest.mark.parametrize('tool', ['remediation_plan', 'explain_finding'])
+def test_fix_format_refused_before_any_aws_call(home, tool, bad):
+    w = FakeWorld()
+    out = run(tools.Handlers(w.engine()).call(tool, {'rule': 'SSEWithKMS', 'services': ['s3'], 'format': bad}
+                                              if tool == 'explain_finding' else {'services': ['s3'], 'format': bad}))
+    assert out['status'] == 'error' and out['error'].startswith('Invalid format')
+    assert 'cli, terraform, cdk-python, cdk-typescript, all' in out['error']
+    assert w.runs == [] and w.markers == []
+
+
+def test_fix_format_schema_enum():
+    for name in ('remediation_plan', 'explain_finding'):
+        p = next(t for t in tools.TOOLS if t.name == name).inputSchema['properties']['format']
+        assert p['enum'] == list(results.FIX_FORMATS) and p['default'] == 'cli'
+
+
+def test_every_iac_entry_renders_its_own_text():
+    data = json.load(open(IAC_DATA))
+    assert results._iac() is results._iac()          # read once
+    for key, e in data.items():
+        svc, rule = key.split('.', 1)
+        fix = results.iac_fix(svc, rule, 'all')
+        s = fix['snippets']
+        assert s['cdk-python']['snippet'] == e['cdk']['python'] and s['cdk-typescript']['snippet'] == e['cdk']['typescript']
+        assert all('  ' + ln in s['terraform']['snippet'].splitlines() for ln in e['terraform']['set'].splitlines())
+
+
 def test_framework_status_and_ship_kpis(filled):
     out = run(handlers().call('framework_status', {'framework': 'CIS', 'status': 'fail', 'limit': 100}))
     assert out['from'] == 'computed' and out['counts'] == {'manual': 0, 'compliant': 31, 'need_attention': 7}

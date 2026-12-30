@@ -77,3 +77,12 @@ def int_range(value, default, lo, hi, kind):
     if isinstance(value, bool) or not isinstance(value, int) or not lo <= value <= hi:
         raise InputError(f'{kind} must be an integer from {lo} to {hi}')
     return value
+
+
+def choice(value, names, default, kind):
+    """One of names, exactly as the tool's schema enum spells it. None or '' is default."""
+    if value is None or value == '':
+        return default
+    if not isinstance(value, str) or value not in names:
+        raise InputError(f'Invalid {kind}: {value!r}. Use one of: {", ".join(names)}.')
+    return value

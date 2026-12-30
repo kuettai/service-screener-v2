@@ -9,7 +9,10 @@ Row: {account, region, service, resource, rule, severity, pillar, short_desc,
 in the service's reporter.json become rows: the same rows services/Reporter.py
 puts in api-full.json. Suppressions are applied only by a full run.
 """
+import functools
 import importlib
+import json
+import os
 import time
 
 from . import catalog, store
@@ -238,9 +241,75 @@ def top_risks(view, rows, n=10, by='severity', sample=5):
 _FLAG_ORDER = {0: 0, -1: 1, 1: 2}        # no, depends, yes
 
 
-def remediation_plan(view, rows, min_severity='Medium', limit=20, per_rule=5):
+# --- Terraform and CDK fixes (remediation_iac.json) --------------------------
+
+# 'cli' is the CLI command each finding already has; 'all' is every format.
+FIX_FORMATS = ('cli', 'terraform', 'cdk-python', 'cdk-typescript', 'all')
+IAC_FORMATS = ('terraform', 'cdk-python', 'cdk-typescript')
+_IAC_LABEL = {'terraform': 'Terraform', 'cdk-python': 'CDK Python', 'cdk-typescript': 'CDK TypeScript'}
+_IAC_LANG = {'terraform': 'hcl', 'cdk-python': 'python', 'cdk-typescript': 'typescript'}
+IAC_REVIEW_NOTE = ('Review each snippet before you apply it. This server only shows text: '
+                   'it never runs or applies a snippet and never writes to AWS.')
+
+
+@functools.lru_cache(maxsize=1)
+def _iac():
+    """remediation_iac.json, read once. Package data next to this file, so the
+    same path works from a clone and from the wheel (setup.py package_data)."""
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'remediation_iac.json')) as f:
+        return json.load(f)
+
+
+def iac_formats(fmt):
+    """The IaC formats one fix format asks for: none for 'cli'."""
+    return IAC_FORMATS if fmt == 'all' else tuple(f for f in IAC_FORMATS if f == fmt)
+
+
+def iac_fix(service, rule, fmt):
+    """Terraform/CDK snippets of one rule for fmt, or available False when the
+    data has none. Only the data's own text: nothing is made up."""
+    want = iac_formats(fmt)
+    entry = _iac().get(f'{service}.{rule}')
+    if not entry:
+        names = ', '.join(_IAC_LABEL[f] for f in want)
+        return {'available': False,
+                'message': f'No {names} fix for {service} {rule} yet. Use the CLI command or the docs.'}
+    snippets = {}
+    for f in want:
+        if f == 'terraform':
+            tf = entry['terraform']
+            body = '\n'.join('  ' + ln for ln in tf['set'].splitlines())
+            snippets[f] = {'resource': tf['resource'], 'set': tf['set'], 'doc': tf['doc'],
+                           'snippet': f'resource "{tf["resource"]}" "<name>" {{\n'
+                                      f'  # keep your other arguments\n{body}\n}}'}
+        else:
+            cdk = entry['cdk']
+            props = cdk['python' if f == 'cdk-python' else 'typescript']
+            snippets[f] = {'construct': cdk['construct'], 'set': props, 'doc': cdk['doc'], 'snippet': props}
+    return {'available': True, 'snippets': snippets, 'note': entry['note'], 'doc': entry['doc']}
+
+
+def _iac_lines(fix):
+    """Markdown lines of one rule's IaC fix, for remediation_plan."""
+    if not fix['available']:
+        return [f"- {fix['message']}"]
+    lines = []
+    for f, s in fix['snippets'].items():
+        where = s.get('resource') or s.get('construct')
+        lines.append(f"- {_IAC_LABEL[f]} (`{where}`{'' if f == 'terraform' else ' props'}):")
+        lines.append('')
+        lines.append(f'  ```{_IAC_LANG[f]}')
+        lines += ['  ' + ln for ln in s['snippet'].splitlines()]
+        lines.append('  ```')
+        lines.append(f"  Docs: {s['doc']}")
+    lines.append(f"- Note: {fix['note']} AWS docs: {fix['doc']}")
+    return lines
+
+
+def remediation_plan(view, rows, min_severity='Medium', limit=20, per_rule=5, fmt='cli'):
     """Markdown plan: highest severity first, then no downtime, no extra cost,
-    no full test. Text only; it never runs anything."""
+    no full test. Text only; it never runs anything. fmt other than 'cli' adds
+    each rule's Terraform/CDK snippets (FIX_FORMATS); 'cli' is unchanged."""
     floor = SEVERITY_RANK.get(min_severity, 1)
     gs = [g for g in groups(rows) if SEVERITY_RANK.get(g['severity'], 9) <= floor and g['pillar'] != 'Text']
     for g in gs:
@@ -255,6 +324,9 @@ def remediation_plan(view, rows, min_severity='Medium', limit=20, per_rule=5):
     steps = []
     lines = ['# Remediation plan', '',
              'Review each command before you run it. This server never runs them.', '']
+    if fmt != 'cli':
+        lines[-1:-1] = [IAC_REVIEW_NOTE]
+    show_cli = fmt in ('cli', 'all')
     for i, g in enumerate(gs[:limit], 1):
         m = g['meta']
         quick = m.get('downtime') == 0 and m.get('additionalCost') == 0 and m.get('needFullTest') == 0
@@ -269,6 +341,9 @@ def remediation_plan(view, rows, min_severity='Medium', limit=20, per_rule=5):
                       'need_full_test': m.get('needFullTest'),
                       'remediation_risk': m.get('remediation_risk'),
                       'remediation_doc': m.get('remediation_doc'), 'commands': cmds})
+        fix = iac_fix(g['service'], g['rule'], fmt) if fmt != 'cli' else None
+        if fix is not None:
+            steps[-1]['iac'] = fix
         lines.append(f"## {i}. [{g['severity']}] {g['service']} {g['rule']}: {g['short_desc']}")
         lines.append(f"- Pillar: {g['pillar']}. Resources: {len(g['rows'])}."
                      f"{' Quick win.' if quick else ''}")
@@ -277,7 +352,9 @@ def remediation_plan(view, rows, min_severity='Medium', limit=20, per_rule=5):
         if m.get('remediation_doc'):
             lines.append(f"- Docs: {m['remediation_doc']}")
         for c in cmds:
-            if c['command']:
+            if not show_cli:
+                lines.append(f"- `{c['resource']}` ({c['region']})")
+            elif c['command']:
                 lines.append(f"- `{c['resource']}` ({c['region']}):")
                 lines.append('')
                 lines.append('  ```sh')
@@ -289,6 +366,8 @@ def remediation_plan(view, rows, min_severity='Medium', limit=20, per_rule=5):
                 lines.append(f"- `{c['resource']}` ({c['region']}): no command; see the docs.")
         if len(g['rows']) > per_rule:
             lines.append(f"- And {len(g['rows']) - per_rule} more resources.")
+        if fix is not None:
+            lines += _iac_lines(fix)
         lines.append('')
     return {'steps': steps, 'total_rules': len(gs), 'returned': min(limit, len(gs)),
             'markdown': '\n'.join(lines)}
