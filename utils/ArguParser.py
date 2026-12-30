@@ -186,6 +186,24 @@ class ArguParser:
         return groupNames, serviceList
 
     @staticmethod
+    def checkRuleNames(services):
+        """Raise ValueError naming every rule in --services <svc>::<a>^<b>
+        that is no key of the service's reporter.json (or
+        general.reporter.json), case-insensitive. Such a rule never has rows,
+        so the scan would end with an empty report and no hint."""
+        from utils import PillarFilter
+        bad = []
+        for item in str(services or '').split(','):
+            svc, sep, rules = item.strip().partition('::')
+            if not sep or not PillarFilter._serviceRules(svc):
+                continue   # no rule filter, or an unknown service (reported elsewhere)
+            known = {k.lower() for k in PillarFilter._reporterConfig(svc)}
+            bad += ['{}::{}'.format(svc, r) for r in rules.split('^') if r.lower() not in known]
+        if bad:
+            raise ValueError("Unknown rule(s): {}. A rule is a key of "
+                             "services/<svc>/<svc>.reporter.json (case-insensitive).".format(', '.join(bad)))
+
+    @staticmethod
     def Load():
         parser = argparse.ArgumentParser(prog='Screener', description='Service-Screener, open-source to check your AWS environment against AWS Well-Architected Pillars')
     
@@ -248,6 +266,11 @@ class ArguParser:
                 args['pillar'] = ','.join(parsePillars(args['pillar']))
             except ValueError as e:
                 parser.error(str(e))  # prints usage + message, exits 2
+
+        try:
+            ArguParser.checkRuleNames(args['services'])
+        except ValueError as e:
+            parser.error(str(e))  # prints usage + message, exits 2
 
         # --beta is accepted (any value) for one release, then removed.
         if args.pop('beta', None) is not None:

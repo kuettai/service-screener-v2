@@ -246,3 +246,32 @@ def test_diff_fixed_when_resource_has_no_row_left(mcpHome, check):
     b = results.view_from_records(store.records(ACCOUNT), 'store')
     d = results.diff(a, b)
     assert (d['counts']['fixed'], d['counts']['removed']) == (1, 0)
+
+
+# --- main.py --services <svc>::<rule> names -----------------------------------
+
+def _loadArgs(monkeypatch, services):
+    from utils.ArguParser import ArguParser
+    monkeypatch.setattr(sys, 'argv', ['main.py', '--regions', 'us-east-1', '--services', services])
+    return ArguParser.Load()
+
+
+@pytest.mark.parametrize('services', ['s3::BucketVersioning', 's3::bucketversioning',
+                                      's3::BucketVersioning^BucketLogging,iam', 's3::DefineTag',
+                                      's3,kms', 'lambda::lambdaURLInUsed'])
+def test_cli_known_rules_are_accepted(monkeypatch, services):
+    assert _loadArgs(monkeypatch, services)['services'] == services
+
+
+@pytest.mark.parametrize('services, named', [
+    ('s3::NoSuchRule', 's3::NoSuchRule'),
+    ('s3::BucketVersioning^Typo,iam::Nope', 's3::Typo, iam::Nope'),
+    ('s3::MfaDeleteAndVersioning', 's3::MfaDeleteAndVersioning'),   # a method, not a rule
+])
+def test_cli_unknown_rule_is_usage_error(monkeypatch, capsys, services, named):
+    # It used to scan and write an empty report with no hint.
+    with pytest.raises(SystemExit) as e:
+        _loadArgs(monkeypatch, services)
+    assert e.value.code == 2
+    err = capsys.readouterr().err
+    assert 'Unknown rule(s): ' + named in err
