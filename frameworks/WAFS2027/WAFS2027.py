@@ -5,6 +5,7 @@ import constants as _C
 from utils.Config import Config
 from utils.Tools import _warn
 from frameworks.Framework import Framework
+from utils import PillarFilter
 from services.PageBuilder import escapeFindingValue
 from frameworks.WAFS2027.WATools2027 import WATools2027, normalizeTitle
 
@@ -314,6 +315,9 @@ class WAFS2027(Framework):
             cnt = self.getResourceCount(serv)
             return {"c": f"{cnt} {serv} resource(s) scanned", "o": CHECK_EVIDENCE}
 
+        if not PillarFilter.inScope(serv, check):
+            # --pillar dropped its rows: not run, never a pass.
+            return {"c": check, "o": CHECK_NOT_RUN, "x": 1}
         outcome = self._checkOutcome(serv, check)
         if outcome == CHECK_FAIL:
             tmp = self.data[serv]['summary'][check]
@@ -355,12 +359,15 @@ class WAFS2027(Framework):
                 c = "<dt class='text-info'><i class='fas fa-info-circle'></i> [{}]</dt>".format(v['c'])
             else:
                 c = "<dt class='text-muted'><i class='fas fa-question-circle'></i> [{}] - {}</dt>".format(
-                    v['c'], self._OUTCOME_LABEL.get(o, 'Not run'))
+                    v['c'], 'Not in --pillar scope' if v.get('x') else self._OUTCOME_LABEL.get(o, 'Not run'))
             checks.append(c)
         checks.append("</dl>")
 
         if CHECK_FAIL in outcomes:
             comp = -1
+        elif any(v and v.get('x') for v in packedData):
+            # --pillar left a mapped check out: not fully evaluated, never met.
+            comp = 0
         elif CHECK_UNREADABLE in outcomes or CHECK_SUPPRESSED in outcomes:
             # Data that could not be read (or a suppressed failure) on any
             # mapped check may hide a failure: never report the BP as met.

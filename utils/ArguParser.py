@@ -124,6 +124,11 @@ class ArguParser:
             "required": False,
             "default": None,
             "help": "Scan named groups of services, e.g. --scan-groups core,data. 'foundation' is always added. Combines with --services. Use --scan-groups list to show the groups."
+        },
+        'pillar': {
+            "required": False,
+            "default": None,
+            "help": "Report only these Well-Architected pillars, comma list: S (Security), O (Operational Excellence), R (Reliability), C (Cost Optimization), P (Performance Efficiency). e.g. --pillar S or --pillar S,C. Every check still runs; rows of other pillars are left out of the report."
         }
     }
 
@@ -232,6 +237,17 @@ class ArguParser:
             args['services'] = ','.join(serviceList)
             print("--scan-groups {} -> scanning {} services: {}".format(
                 args['scan_groups'], len(serviceList), args['services']))
+
+        # --pillar: validated here, before any AWS call. Left out of args when
+        # not given, so _SS_PARAMS (and the report) stay as they were.
+        if args.get('pillar') is None:
+            args.pop('pillar', None)
+        else:
+            from utils.PillarFilter import parse as parsePillars
+            try:
+                args['pillar'] = ','.join(parsePillars(args['pillar']))
+            except ValueError as e:
+                parser.error(str(e))  # prints usage + message, exits 2
 
         # --beta is accepted (any value) for one release, then removed.
         if args.pop('beta', None) is not None:

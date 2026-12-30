@@ -1,4 +1,5 @@
 from frameworks.Framework import Framework
+from utils import PillarFilter
 
 # reporter.json criticality: H is the top level (there is no separate "critical").
 HIGH = 'H'
@@ -34,8 +35,16 @@ class PBMY(Framework):
             out.append(self._kpi('openHighFindings', 'Open high severity findings', None, 'No service was scanned.'))
             out.append(self._kpi('failedHighControls', 'Failed controls with a high finding', None, 'No service was scanned.'))
 
+        if PillarFilter.active():
+            # --pillar: the counts above cover only the chosen pillars.
+            for k in out:
+                if k['status'] == 'evaluated':
+                    k['note'] = 'Only pillars ' + ','.join(PillarFilter.active()) + ' (--pillar).'
+
         for kid, label, checks in UNUSED_KPIS:
-            if 'iam' in services:
+            if not all(PillarFilter.inScope('iam', c) for c in checks):
+                out.append(self._kpi(kid, label, None, 'Left out by --pillar.'))
+            elif 'iam' in services:
                 out.append(self._kpi(kid, label, sum(self._count('iam', c) for c in checks)))
             else:
                 out.append(self._kpi(kid, label, None, 'IAM was not scanned.'))

@@ -13,6 +13,7 @@ from services.PageBuilder import PageBuilder
 from services.dashboard.DashboardPageBuilder import DashboardPageBuilder
 from utils.CustomPage.CustomPage import CustomPage
 from utils import ForkResults
+from utils import PillarFilter
 from utils.Tools import _warn, _info
 from utils.RunOptions import isTrue
 
@@ -229,7 +230,7 @@ class Screener:
                         stat_data['suppressed'] = reporter.suppressedCount
                         # Add checksCount (unique rules) from reporter
                         stat_data['checksCount'] = reporter.stats.get('checksCount', 0)
-                        apiResultArray[service]['stats'] = stat_data
+                        apiResultArray[service]['stats'] = PillarFilter.adjustStat(service, stat_data)
                 except Exception as e:
                     print(f"Failed to load stats for {service}: {e}")
                     apiResultArray[service]['stats'] = {
