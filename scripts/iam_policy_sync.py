@@ -47,9 +47,11 @@ MAP_FILE = os.path.join(DATA, 'action-map.json')
 MANAGED_FILE = os.path.join(DATA, 'managed-policies.json')
 EXTRA_FILE = os.path.join(DATA, 'ServiceScreenerExtraRead.json')
 
-# Scanner code: what main.py runs. Tests, simulations (they create test
-# resources on purpose), use-case tools and setup scripts are not scanned.
-SCAN = ['main.py', 'Screener.py', 'run_check.py', 'constants.py', 'services', 'utils', 'frameworks']
+# Scanner code: what main.py and the MCP server (ssv2_mcp/) run. Tests,
+# simulations (they create test resources on purpose), use-case tools and
+# setup scripts are not scanned.
+SCAN = ['main.py', 'Screener.py', 'run_check.py', 'constants.py', 'services', 'utils', 'frameworks',
+        'ssv2_mcp']
 SKIP_DIRS = {'tests', 'simulation', '__pycache__', 'node_modules'}
 
 MANAGED = ('SecurityAudit', 'ViewOnlyAccess')
@@ -91,6 +93,19 @@ OPTIONAL = {
 NOT_BOTO3 = {
     'get_session': 'botocore.session.get_session()',
     'search': 're.search()',
+}
+# The same, but only in one file and only for the hints given: elsewhere,
+# or on another object in that file, the name may be a real boto3 call.
+# Hint 'app' is the MCP Server (@app.list_resources()); hint '' is plain text
+# (the tool name string 'list_rules'), not a call.
+# shortcut: a real boto3 op name written as plain text in tools.py is not
+# checked; move it out of tools.py or call it on a client to have it checked.
+NOT_BOTO3_IN = {
+    (os.path.join('ssv2_mcp', 'server.py'), 'list_resources'): {'app'},  # MCP decorator
+    (os.path.join('ssv2_mcp', 'server.py'), 'list_prompts'): {'app'},  # MCP decorator
+    (os.path.join('ssv2_mcp', 'server.py'), 'get_prompt'): {'app'},  # MCP decorator
+    (os.path.join('ssv2_mcp', 'tools.py'), 'list_rules'): {''},  # MCP tool name
+    (os.path.join('ssv2_mcp', 'tools.py'), 'get_findings'): {''},  # MCP tool name
 }
 
 # Words in client variable names (self.cwClient) that point to a service.
@@ -234,7 +249,8 @@ def findCalls():
     for rel, (calls, strings) in sorted(facts.items()):
         local = scopeSvcs[scopeOf(rel)] | (strings & set(ops))
         for name, hints in sorted(calls.items()):
-            if name in NOT_BOTO3:
+            hints = hints - NOT_BOTO3_IN.get((rel, name), set())
+            if name in NOT_BOTO3 or not hints:
                 continue
             cands = sorted(s for s in ops if name in ops[s])
             if not cands:

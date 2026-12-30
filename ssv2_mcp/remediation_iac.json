@@ -1,0 +1,287 @@
+{
+  "ec2.tgwAutoAcceptSharedAttachments": {
+    "terraform": {
+      "resource": "aws_ec2_transit_gateway",
+      "set": "auto_accept_shared_attachments = \"disable\"",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ec2_transit_gateway"
+    },
+    "cdk": {
+      "construct": "aws_ec2.CfnTransitGateway",
+      "typescript": "autoAcceptSharedAttachments: 'disable'",
+      "python": "auto_accept_shared_attachments=\"disable\"",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_ec2.CfnTransitGateway.html"
+    },
+    "note": "Updates in place. Attachments already accepted stay; only new cross-account requests need a manual accept.",
+    "doc": "https://docs.aws.amazon.com/vpc/latest/tgw/tgw-transit-gateways.html#tgw-modifying"
+  },
+  "ecr.ecrScanOnPush": {
+    "terraform": {
+      "resource": "aws_ecr_repository",
+      "set": "image_scanning_configuration {\n  scan_on_push = true\n}",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ecr_repository"
+    },
+    "cdk": {
+      "construct": "aws_ecr.Repository",
+      "typescript": "imageScanOnPush: true",
+      "python": "image_scan_on_push=True",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_ecr.Repository.html"
+    },
+    "note": "Updates in place. Basic scanning on push; a registry-level enhanced scanning setting overrides it.",
+    "doc": "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html"
+  },
+  "firehose.firehoseSSEDisabled": {
+    "terraform": {
+      "resource": "aws_kinesis_firehose_delivery_stream",
+      "set": "server_side_encryption {\n  enabled  = true\n  key_type = \"AWS_OWNED_CMK\"\n}",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kinesis_firehose_delivery_stream"
+    },
+    "cdk": {
+      "construct": "aws_kinesisfirehose.DeliveryStream",
+      "typescript": "encryption: firehose.StreamEncryption.awsOwnedKey()",
+      "python": "encryption=firehose.StreamEncryption.aws_owned_key()",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_kinesisfirehose.DeliveryStream.html"
+    },
+    "note": "Updates in place. Only for a Direct PUT source; a stream with a Kinesis data stream source uses that stream's encryption.",
+    "doc": "https://docs.aws.amazon.com/firehose/latest/dev/encryption.html"
+  },
+  "kinesis.kinesisSSEDisabled": {
+    "terraform": {
+      "resource": "aws_kinesis_stream",
+      "set": "encryption_type = \"KMS\"\nkms_key_id      = \"alias/aws/kinesis\"",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kinesis_stream"
+    },
+    "cdk": {
+      "construct": "aws_kinesis.Stream",
+      "typescript": "encryption: kinesis.StreamEncryption.MANAGED",
+      "python": "encryption=kinesis.StreamEncryption.MANAGED",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_kinesis.Stream.html"
+    },
+    "note": "Updates in place with the AWS managed key alias/aws/kinesis. Records written before the change stay unencrypted.",
+    "doc": "https://docs.aws.amazon.com/streams/latest/dev/what-is-sse.html"
+  },
+  "sns.snsEncryptionAtRest": {
+    "terraform": {
+      "resource": "aws_sns_topic",
+      "set": "kms_master_key_id = \"alias/aws/sns\"",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic"
+    },
+    "cdk": {
+      "construct": "aws_sns.Topic",
+      "typescript": "masterKey: kms.Alias.fromAliasName(this, 'SnsKey', 'alias/aws/sns')",
+      "python": "master_key=kms.Alias.from_alias_name(self, \"SnsKey\", \"alias/aws/sns\")",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_sns.Topic.html"
+    },
+    "note": "Updates in place. Publishers from other AWS services (CloudWatch, EventBridge) cannot use alias/aws/sns; use a customer managed key for those topics.",
+    "doc": "https://docs.aws.amazon.com/sns/latest/dg/sns-server-side-encryption.html"
+  },
+  "sqs.EncryptionAtRest": {
+    "terraform": {
+      "resource": "aws_sqs_queue",
+      "set": "kms_master_key_id = \"alias/aws/sqs\"",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sqs_queue"
+    },
+    "cdk": {
+      "construct": "aws_sqs.Queue",
+      "typescript": "encryption: sqs.QueueEncryption.KMS_MANAGED",
+      "python": "encryption=sqs.QueueEncryption.KMS_MANAGED",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_sqs.Queue.html"
+    },
+    "note": "Updates in place with the AWS managed key alias/aws/sqs. Senders from other AWS services (SNS, EventBridge) need a customer managed key.",
+    "doc": "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-server-side-encryption.html"
+  },
+  "acm.acmCertTransparencyDisabled": {
+    "terraform": {
+      "resource": "aws_acm_certificate",
+      "set": "options {\n  certificate_transparency_logging_preference = \"ENABLED\"\n}",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acm_certificate"
+    },
+    "cdk": {
+      "construct": "aws_certificatemanager.Certificate",
+      "typescript": "transparencyLoggingEnabled: true",
+      "python": "transparency_logging_enabled=True",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_certificatemanager.Certificate.html"
+    },
+    "note": "Updates in place (UpdateCertificateOptions). Not for imported certificates.",
+    "doc": "https://docs.aws.amazon.com/acm/latest/userguide/acm-bestpractices.html#best-practices-transparency"
+  },
+  "acm.pcaRevocationNotConfigured": {
+    "terraform": {
+      "resource": "aws_acmpca_certificate_authority",
+      "set": "revocation_configuration {\n  ocsp_configuration {\n    enabled = true\n  }\n}",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/acmpca_certificate_authority"
+    },
+    "cdk": {
+      "construct": "aws_acmpca.CfnCertificateAuthority",
+      "typescript": "revocationConfiguration: { ocspConfiguration: { enabled: true } }",
+      "python": "revocation_configuration=acmpca.CfnCertificateAuthority.RevocationConfigurationProperty(ocsp_configuration=acmpca.CfnCertificateAuthority.OcspConfigurationProperty(enabled=True))",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_acmpca.CfnCertificateAuthority.html"
+    },
+    "note": "Updates in place. OCSP adds a per-response charge; a CRL (crl_configuration / crlConfiguration) also satisfies the rule.",
+    "doc": "https://docs.aws.amazon.com/privateca/latest/userguide/revocation-setup.html"
+  },
+  "dms.dmsReplicationInstanceAutoMinorUpgradeDisabled": {
+    "terraform": {
+      "resource": "aws_dms_replication_instance",
+      "set": "auto_minor_version_upgrade = true",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/dms_replication_instance"
+    },
+    "cdk": {
+      "construct": "aws_dms.CfnReplicationInstance",
+      "typescript": "autoMinorVersionUpgrade: true",
+      "python": "auto_minor_version_upgrade=True",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_dms.CfnReplicationInstance.html"
+    },
+    "note": "Updates in place. Later minor upgrades run in the maintenance window, which can briefly interrupt tasks then.",
+    "doc": "https://docs.aws.amazon.com/dms/latest/userguide/CHAP_ReplicationInstance.Modifying.html"
+  },
+  "ec2.albDropInvalidHeaderDisabled": {
+    "terraform": {
+      "resource": "aws_lb",
+      "set": "drop_invalid_header_fields = true",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb"
+    },
+    "cdk": {
+      "construct": "aws_elasticloadbalancingv2.ApplicationLoadBalancer",
+      "typescript": "dropInvalidHeaderFields: true",
+      "python": "drop_invalid_header_fields=True",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_elasticloadbalancingv2.ApplicationLoadBalancer.html"
+    },
+    "note": "Updates in place (load balancer attribute). Clients that send malformed header names lose those headers.",
+    "doc": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html#load-balancer-attributes"
+  },
+  "ec2.albDesyncMitigation": {
+    "terraform": {
+      "resource": "aws_lb",
+      "set": "desync_mitigation_mode = \"defensive\"",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/lb"
+    },
+    "cdk": {
+      "construct": "aws_elasticloadbalancingv2.ApplicationLoadBalancer",
+      "typescript": "desyncMitigationMode: elbv2.DesyncMitigationMode.DEFENSIVE",
+      "python": "desync_mitigation_mode=elbv2.DesyncMitigationMode.DEFENSIVE",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_elasticloadbalancingv2.ApplicationLoadBalancer.html"
+    },
+    "note": "Updates in place (load balancer attribute). defensive is the AWS default; strictest blocks more requests.",
+    "doc": "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/application-load-balancers.html#desync-mitigation-mode"
+  },
+  "kms.KeyRotationEnabled": {
+    "terraform": {
+      "resource": "aws_kms_key",
+      "set": "enable_key_rotation = true",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key"
+    },
+    "cdk": {
+      "construct": "aws_kms.Key",
+      "typescript": "enableKeyRotation: true",
+      "python": "enable_key_rotation=True",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_kms.Key.html"
+    },
+    "note": "Updates in place. Automatic yearly key material rotation; old material stays for decrypt, so no data or caller change.",
+    "doc": "https://docs.aws.amazon.com/kms/latest/developerguide/rotate-keys.html#rotating-keys-enable-disable"
+  },
+  "kms.RotationPeriodTooLong": {
+    "terraform": {
+      "resource": "aws_kms_key",
+      "set": "enable_key_rotation     = true\nrotation_period_in_days = 365",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/kms_key"
+    },
+    "cdk": {
+      "construct": "aws_kms.Key",
+      "typescript": "enableKeyRotation: true, rotationPeriod: Duration.days(365)",
+      "python": "enable_key_rotation=True, rotation_period=Duration.days(365)",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_kms.Key.html"
+    },
+    "note": "Updates in place. The period must be 90 to 2560 days and needs automatic rotation on.",
+    "doc": "https://docs.aws.amazon.com/kms/latest/developerguide/rotating-keys-enable.html"
+  },
+  "s3.ServerSideEncrypted": {
+    "terraform": {
+      "resource": "aws_s3_bucket_server_side_encryption_configuration",
+      "set": "rule {\n  apply_server_side_encryption_by_default {\n    sse_algorithm = \"AES256\"\n  }\n  bucket_key_enabled = true\n}",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration"
+    },
+    "cdk": {
+      "construct": "aws_s3.Bucket",
+      "typescript": "encryption: s3.BucketEncryption.S3_MANAGED, bucketKeyEnabled: true",
+      "python": "encryption=s3.BucketEncryption.S3_MANAGED, bucket_key_enabled=True",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_s3.Bucket.html"
+    },
+    "note": "Updates in place. Terraform AWS provider v4+ sets this on its own resource next to aws_s3_bucket. Applies to new objects only.",
+    "doc": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingEncryption.html"
+  },
+  "s3.SSEWithKMS": {
+    "terraform": {
+      "resource": "aws_s3_bucket_server_side_encryption_configuration",
+      "set": "rule {\n  apply_server_side_encryption_by_default {\n    sse_algorithm     = \"aws:kms\"\n    kms_master_key_id = \"alias/aws/s3\"\n  }\n  bucket_key_enabled = true\n}",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/s3_bucket_server_side_encryption_configuration"
+    },
+    "cdk": {
+      "construct": "aws_s3.Bucket",
+      "typescript": "encryption: s3.BucketEncryption.KMS_MANAGED, bucketKeyEnabled: true",
+      "python": "encryption=s3.BucketEncryption.KMS_MANAGED, bucket_key_enabled=True",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_s3.Bucket.html"
+    },
+    "note": "Updates in place with the AWS managed key alias/aws/s3. Readers need kms:Decrypt; new objects only.",
+    "doc": "https://docs.aws.amazon.com/AmazonS3/latest/userguide/UsingEncryption.html"
+  },
+  "cloudtrail.LogFileValidationEnabled": {
+    "terraform": {
+      "resource": "aws_cloudtrail",
+      "set": "enable_log_file_validation = true",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/cloudtrail"
+    },
+    "cdk": {
+      "construct": "aws_cloudtrail.Trail",
+      "typescript": "enableFileValidation: true",
+      "python": "enable_file_validation=True",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_cloudtrail.Trail.html"
+    },
+    "note": "Updates in place. CDK defaults to true and Terraform to false, so look for an explicit false in CDK.",
+    "doc": "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html#cloudtrail-log-file-validation-intro-enabling-and-using"
+  },
+  "route53.route53HealthCheckSniDisabled": {
+    "terraform": {
+      "resource": "aws_route53_health_check",
+      "set": "enable_sni = true",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/route53_health_check"
+    },
+    "cdk": {
+      "construct": "aws_route53.HealthCheck",
+      "typescript": "enableSNI: true",
+      "python": "enable_sni=True",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_route53.HealthCheck.html"
+    },
+    "note": "Updates in place. Only for HTTPS checks with a fully qualified domain name.",
+    "doc": "https://docs.aws.amazon.com/Route53/latest/APIReference/API_HealthCheckConfig.html"
+  },
+  "sns.snsSignatureVersionOld": {
+    "terraform": {
+      "resource": "aws_sns_topic",
+      "set": "signature_version = 2",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/sns_topic"
+    },
+    "cdk": {
+      "construct": "aws_sns.Topic",
+      "typescript": "signatureVersion: '2'",
+      "python": "signature_version=\"2\"",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_sns.Topic.html"
+    },
+    "note": "Updates in place. HTTP/S subscribers that verify signatures must accept SHA256.",
+    "doc": "https://docs.aws.amazon.com/sns/latest/dg/sns-verify-signature-of-message.html"
+  },
+  "ec2.clientVpnConnectionLoggingDisabled": {
+    "terraform": {
+      "resource": "aws_ec2_client_vpn_endpoint",
+      "set": "connection_log_options {\n  enabled              = true\n  cloudwatch_log_group = \"<log-group-name>\"\n}",
+      "doc": "https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/ec2_client_vpn_endpoint"
+    },
+    "cdk": {
+      "construct": "aws_ec2.ClientVpnEndpoint",
+      "typescript": "logging: true, logGroup: <log-group>",
+      "python": "logging=True, log_group=<log-group>",
+      "doc": "https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_ec2.ClientVpnEndpoint.html"
+    },
+    "note": "Updates in place. CDK makes a new log group when logGroup is left out; logging defaults to true in CDK.",
+    "doc": "https://docs.aws.amazon.com/vpn/latest/clientvpn-admin/connection-logging.html"
+  }
+}

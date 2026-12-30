@@ -190,7 +190,13 @@ class Evaluator():
         servClass = self.classname
         rulePrefix = serviceName.__name__ + '::rules'
         servMethods = servClass + '::methods'
+        # rules: result keys to keep (main.py <svc>::<rules>, CheckRunner, ssv2_mcp).
+        # Every check still runs: a _check method's name often differs from the
+        # rule it writes, one method can write several rules, and some build
+        # the rule name at run time. Rows are filtered after the run.
         rules = Config.get(rulePrefix, [])
+        # checks: CheckRunner's method-name mode only (run just these methods).
+        checks = Config.get(serviceName.__name__ + '::checks', [])
 
         debugFlag = Config.get('DEBUG')
 
@@ -225,7 +231,7 @@ class Evaluator():
             methods = [method for method in dir(self) if method.startswith('__') is False and method.startswith('_check') is True]
             Config.set(servMethods, methods)
 
-        filteredMethods = [method for method in methods if not rules or method[6:].lower() in rules]
+        filteredMethods = [method for method in methods if not checks or method[6:].lower() in checks]
 
         cnt = len(filteredMethods)
 
@@ -236,7 +242,7 @@ class Evaluator():
         if use_sequential:
             # Sequential execution (for debugging or compatibility)
             for method in methods:
-                if not rules or str.lower(method[6:]) in rules:
+                if not checks or str.lower(method[6:]) in checks:
                     try:
                         
                         startTime = time.time()
@@ -280,6 +286,12 @@ class Evaluator():
             with open(_C.FORK_DIR + '/error.txt', 'a+') as f:
                 f.write('\n\n'.join(emsg))
                 f.close()
+
+        if rules:
+            # Same idea as --pillar (utils/PillarFilter.py): run every check,
+            # keep only the rows of the requested rules. 'rules' counts kept rows.
+            self.results = {k: v for k, v in self.results.items() if str(k).lower() in rules}
+            cnt = len(self.results)
 
         if checkpointResourceId is not None:
             Checkpoint.markDone(
