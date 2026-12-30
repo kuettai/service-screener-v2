@@ -29,6 +29,12 @@ def default_session(profile, region):
     return boto3.session.Session(profile_name=profile, region_name=region)
 
 
+def cred_session(creds, region):
+    """A session for assumed-role keys, as utils/AccountTargets.useAccountSession makes."""
+    import boto3
+    return boto3.session.Session(region_name=region, **creds)
+
+
 def default_region(profile=None):
     import boto3
     try:
@@ -59,8 +65,9 @@ def check_names(service):
 
 class Engine:
     def __init__(self, session_factory=default_session, runner=check_runner,
-                 make_marker=marker.create, identity_ttl=300):
+                 make_marker=marker.create, identity_ttl=300, cred_session_factory=cred_session):
         self._session = session_factory
+        self._cred_session = cred_session_factory
         self._runner = runner
         self._make_marker = make_marker
         self._identity_ttl = identity_ttl
@@ -72,6 +79,7 @@ class Engine:
         self.jobs = {}                         # key -> job dict
         self.markers = {}                      # account -> {stack, region, created_at}
         self._used_names = set()
+        self.targets = {}                      # account -> org.py role target (org_scan)
 
     # --- identity ---------------------------------------------------------
 
@@ -101,14 +109,27 @@ class Engine:
         return [j for j in self.jobs.values() if j['state'] in ('queued', 'running')]
 
     async def ensure(self, services, regions, profile=None, check=None, max_age=3600,
-                     force=False, wait=50.0):
+                     force=False, wait=50.0, target=None):
         """Make sure each (service, region) has results no older than max_age
         seconds, scanning the ones that do not. Waits up to `wait` seconds;
         scans still queued or running go on in the background.
+        target: an assumed-role target from org.py ({'account', 'creds'});
+        None scans the account of the profile's own credentials.
         Returns {'account', 'items': [...], 'complete': bool}."""
+        account, items, tasks = await self.start(services, regions, profile, check, max_age, force, target)
+        if tasks and wait > 0:
+            await asyncio.wait(tasks, timeout=wait)
+        return self.collect(account, items)
+
+    async def start(self, services, regions, profile=None, check=None, max_age=3600,
+                    force=False, target=None):
+        """The queueing half of ensure: (account, items, tasks), no waiting."""
         if not regions:
             regions = [await asyncio.to_thread(default_region, profile)]
-        account = await asyncio.to_thread(self.identity, profile, regions[0])
+        if target is not None:
+            account = target['account']
+        else:
+            account = await asyncio.to_thread(self.identity, profile, regions[0])
         items, tasks = [], []
         for svc in services:
             for reg in (['GLOBAL'] if svc in catalog.GLOBAL_SERVICES else regions):
@@ -122,7 +143,7 @@ class Engine:
                     self.jobs[key] = {'key': key, 'service': svc, 'region': reg, 'check': check,
                                       'state': 'queued', 'queued_at': store.iso(time.time()),
                                       'started_at': None, 'finished_at': None}
-                    task = asyncio.get_running_loop().create_task(self._scan(key, profile))
+                    task = asyncio.get_running_loop().create_task(self._scan(key, profile, target))
                     self._tasks[key] = task
                     tasks.append(task)
                 else:
@@ -130,8 +151,10 @@ class Engine:
                                   'age_seconds': round(age)})
                     continue
                 items.append(key)
-        if tasks and wait > 0:
-            await asyncio.wait(tasks, timeout=wait)
+        return account, items, tasks
+
+    def collect(self, account, items):
+        """The answer half of ensure: job states as they are now."""
         out = []
         for it in items:
             if isinstance(it, tuple):
@@ -143,22 +166,25 @@ class Engine:
         return {'account': account, 'items': out,
                 'complete': all(i['state'] in ('cached', 'done') for i in out)}
 
-    async def _scan(self, key, profile):
+    async def _scan(self, key, profile, target=None):
         job = self.jobs[key]
         async with self._queue:
             job.update(state='running', started_at=store.iso(time.time()))
             try:
-                rec = await asyncio.to_thread(self._scan_sync, key, profile)
+                rec = await asyncio.to_thread(self._scan_sync, key, profile, target)
                 job.update(state='done', resources=rec['resources'], errors=len(rec['errors']))
             except Exception as e:             # reported in the job, never raised
                 job.update(state='failed', error=f'{type(e).__name__}: {e}'[:500])
             job['finished_at'] = store.iso(time.time())
 
-    def _scan_sync(self, key, profile):
+    def _scan_sync(self, key, profile, target=None):
         account, reg, svc, _ = key
         check = self.jobs[key]['check']          # the canonical name; the key is lower case
         scan_region = 'us-east-1' if reg == 'GLOBAL' else reg
-        sess = self._session(profile, scan_region)
+        if target is not None:
+            sess = self._cred_session(target['creds'], scan_region)
+        else:
+            sess = self._session(profile, scan_region)
         acct = sess.client('sts').get_caller_identity().get('Account')
         if acct != account:
             raise ScanRefused(f'The credentials now belong to account {acct}, not {account}.')

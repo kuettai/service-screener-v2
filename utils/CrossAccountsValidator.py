@@ -126,11 +126,7 @@ class CrossAccountsValidator():
 
         for acct, cfg in self.crossAccountsDict['accountLists'].items():
             params = {**generalDicts, **cfg}
-            res = {k: v for k, v in params.items() if v}
-        
-            res['RoleSessionName'] = self.DEFAULT_ROLESESSIONNAME    
-            res['RoleArn'] = self.getRoleArn(acct, res.pop('RoleName', None))
-            res['DurationSeconds'] = self.DEFAULT_DURATIONSECONDS
+            res = self.assumeRoleArgs(acct, params)
         
             sts = boto3.client('sts')
         
@@ -164,19 +160,11 @@ class CrossAccountsValidator():
                     if not cred:
                         raise ValueError("No credentials returned from assume_role")
             
-                # Verify all required credential components are present
-                required_keys = ['AccessKeyId', 'SecretAccessKey', 'SessionToken']
-                if not all(key in cred for key in required_keys):
-                    missing_keys = [key for key in required_keys if key not in cred]
-                    raise ValueError(f"Missing required credentials: {missing_keys}")
+                sessionCred = self.sessionCred(cred)
                 
                 print('[✔] {}, assume_role passed'.format(acct))
                 
-                self.ROLEINFO[acct] = {
-                    'aws_access_key_id': cred['AccessKeyId'],
-                    'aws_secret_access_key': cred['SecretAccessKey'],
-                    'aws_session_token': cred['SessionToken']
-                }
+                self.ROLEINFO[acct] = sessionCred
                 
             except (botocore.exceptions.ClientError, ValueError) as err:
                 canProceedFlag = False
@@ -187,6 +175,31 @@ class CrossAccountsValidator():
     
         return canProceedFlag
  
+    @classmethod
+    def assumeRoleArgs(cls, acctId, params):
+        """sts:AssumeRole arguments for one account: the non-empty keys of params
+        (crossAccounts.json 'general' merged with the account's own, e.g.
+        RoleName, ExternalId), RoleName turned into RoleArn. The MCP server
+        (ssv2_mcp/org.py) uses it too."""
+        res = {k: v for k, v in params.items() if v}
+        res['RoleSessionName'] = cls.DEFAULT_ROLESESSIONNAME
+        res['RoleArn'] = cls.ROLEARN_PREFIX.format(accountId=acctId, roleName=res.pop('RoleName', None) or cls.DEFAULT_ROLENAME)
+        res['DurationSeconds'] = cls.DEFAULT_DURATIONSECONDS
+        return res
+
+    @staticmethod
+    def sessionCred(cred):
+        """boto3 Session keys from AssumeRole Credentials; ValueError when one is missing."""
+        required_keys = ['AccessKeyId', 'SecretAccessKey', 'SessionToken']
+        if not all(key in cred for key in required_keys):
+            missing_keys = [key for key in required_keys if key not in cred]
+            raise ValueError(f"Missing required credentials: {missing_keys}")
+        return {
+            'aws_access_key_id': cred['AccessKeyId'],
+            'aws_secret_access_key': cred['SecretAccessKey'],
+            'aws_session_token': cred['SessionToken']
+        }
+
     def getRoleArn(self, acctId, roleName):
         if roleName == None:
             roleName = self.DEFAULT_ROLENAME

@@ -175,9 +175,39 @@ python -m pytest -q tests/test_ssv2_mcp.py
 ssv2-mcp doctor
 ```
 
+## Many accounts (`org_scan`, `org_summary`)
+
+`org_scan` scans the same `services` and `regions` in up to 20 accounts of an AWS
+Organization per call: an `accounts` list, or `all_org_accounts: true` (every `ACTIVE`
+account from `organizations:ListAccounts`; run it in the management or a delegated
+administrator account). It uses the `--crossAccounts` role setup of `main.py`
+(`utils/CrossAccountsValidator.assumeRoleArgs`): role `role_name` (default
+`ServiceScreenerAssumeRole`, from `usecases/crossAccounts/crossAccountRoleCF.yml`),
+session name `ServiceScreenerCrossAcct`, one hour, optional `external_id`. Your own
+account scans with your own credentials (`include_this_account`, default true).
+
+- Every input is checked before the first AWS call. More than 20 accounts (your own
+  counts) is refused with the count; pass the accounts in batches.
+- An account whose role cannot be assumed is listed in `assume_role_failed` with the
+  error code; the other accounts still scan.
+- Each account has its own results in the store, so `findings`, `summary`, `top_risks`,
+  `remediation_plan` and `diff_scans` take its `account_id`. Those tools rescan an
+  account `org_scan` reached with the same role (keys renewed when under 5 minutes are
+  left).
+- One marker stack per account per server start, made with that account's session.
+- `org_summary` (store only, no AWS call): findings per account, and the top risks
+  across accounts with each account's count.
+
+The scanning identity needs `sts:AssumeRole` on the target roles and, for
+`all_org_accounts`, `organizations:ListAccounts` (in `SecurityAudit`). The target role
+needs the same policies as a single-account scan.
+
 ## Known limits
 
 - Cross-service checks run with what one service scan can see. `main.py`'s scan-role
   check (`scannerRoleOverPermissive`, `scannerRoleMissingPermissions`) does not run.
 - No suppressions, no custom pages (Trusted Advisor, Cost Optimization Hub).
-- One account per credentials. `profile` picks another; there is no `assume_role` yet.
+- Many accounts only through `org_scan`, 20 per call, one scan at a time. Scans still
+  queued when a role's keys expire (one hour) fail and say so; call `org_scan` again.
+- `org_scan` never changes the IAM `GlobalEndpointTokenVersion` as `main.py` may for
+  opt-in regions; it calls the regional STS endpoint of the first region instead.

@@ -39,14 +39,15 @@ BY_SEVERITY = {'Informational': 140, 'Low': 129, 'Medium': 115, 'High': 35}
 BY_PILLAR = {'Security': 239, 'Operational Excellence': 67, 'Reliability': 56,
              'Cost Optimization': 30, 'Performance Efficiency': 27}
 NEW_TOOLS = ['scan', 'triage_scan', 'scan_status', 'findings', 'summary', 'top_risks', 'explain_finding',
-             'framework_status', 'ship_kpis', 'remediation_plan', 'load_report', 'diff_scans']
+             'framework_status', 'ship_kpis', 'remediation_plan', 'load_report', 'diff_scans',
+             'org_scan', 'org_summary']
 OLD_TOOLS = ['list_rules', 'get_rule_detail', 'list_supported_services', 'list_supported_frameworks',
              'run_scan', 'get_scan_status', 'get_findings', 'get_summary', 'get_wa_score',
              'get_security_risks', 'get_reliability_risks', 'get_operational_gaps',
              'get_performance_opportunities', 'get_cost_waste']
 MAY_SCAN = {'scan', 'triage_scan', 'findings', 'summary', 'top_risks', 'framework_status', 'ship_kpis',
             'remediation_plan', 'run_scan', 'get_wa_score', 'get_security_risks', 'get_reliability_risks',
-            'get_operational_gaps', 'get_performance_opportunities', 'get_cost_waste'}
+            'get_operational_gaps', 'get_performance_opportunities', 'get_cost_waste', 'org_scan'}
 
 
 def run(coro):
@@ -660,7 +661,8 @@ def test_stdio_server(filled, tmp_path):
         async with stdio_client(p) as (r, w):
             async with ClientSession(r, w) as s:
                 await s.initialize()
-                listed = (await s.list_tools()).tools
+                # The 26 single-account tools; org_scan and org_summary: tests/test_ssv2_mcp_org.py.
+                listed = [t for t in (await s.list_tools()).tools if not t.name.startswith('org_')]
                 summ = await s.call_tool('summary', {})
                 bad = await s.call_tool('summary', {'nope': 1})
                 refused = await s.call_tool('scan', {'services': ['s3'], 'profile': '--help'})
