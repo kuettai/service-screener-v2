@@ -1,5 +1,10 @@
 # Service Screener MCP Server
 
+> **A newer server is available:** [ssv2_mcp](../../ssv2_mcp/README.md) (`ssv2-mcp`) scans
+> one service in seconds, keeps results per account, region and service, and adds top
+> risks, fix plans, framework status and SHIP KPIs. It answers to the tool names below as
+> deprecated aliases for one release. This server keeps working.
+
 A [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that exposes AWS Well-Architected assessment capabilities to AI assistants.
 
 Unlike security-only scanners, Service Screener MCP provides **deterministic findings across all 5 Well-Architected pillars** — Security, Reliability, Operational Excellence, Performance Efficiency, and Cost Optimization.

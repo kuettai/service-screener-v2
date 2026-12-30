@@ -10,4 +10,8 @@ setup(
     license='Apache 2.0 license',
     packages=find_packages(),
     python_requires='>=3.13',
+    # The MCP server (ssv2_mcp/). requirements.txt installs this package with -e .,
+    # so `ssv2-mcp` lands in the venv; `pip install -e '.[mcp]'` adds the mcp SDK.
+    entry_points={'console_scripts': ['ssv2-mcp=ssv2_mcp.cli:main']},
+    extras_require={'mcp': ['mcp>=1.28.0,<2']},
 )
