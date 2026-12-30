@@ -211,3 +211,17 @@ def test_diff_reports_deleted_resource_as_removed(mcpHome):
                            'not_compared_a': 0, 'not_compared_b': 0}
     assert [(r['resource'], r['rule']) for r in d['fixed']] == [('Bucket::a', 'BucketLogging')]
     assert [(r['resource'], r['rule']) for r in d['removed']] == [('Bucket::gone', 'BucketVersioning')]
+
+
+@pytest.mark.parametrize('check', [None, 'BucketVersioning'])
+def test_diff_fixed_when_resource_has_no_row_left(mcpHome, check):
+    # The bucket's only finding is fixed: the scan still returns it, with no
+    # rows. It is fixed, not removed (full scan and single-check scan).
+    store, results = mcpHome
+    store.put(ACCOUNT, 'us-east-1', 's3', {'Bucket::a': {'BucketVersioning': [-1, 'Off']}}, now=1000)
+    store.put(ACCOUNT, 'us-east-1', 's3', {'Bucket::a': {'BucketVersioning': [-1, 'Off']}}, now=1500)
+    store.put(ACCOUNT, 'us-east-1', 's3', {'Bucket::a': {}}, check=check, now=2000)
+    a = results.view_from_records(store.previous_records(ACCOUNT), 'previous')
+    b = results.view_from_records(store.records(ACCOUNT), 'store')
+    d = results.diff(a, b)
+    assert (d['counts']['fixed'], d['counts']['removed']) == (1, 0)
