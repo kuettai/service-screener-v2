@@ -51,7 +51,8 @@ _PROMPT_TEXT = {
                       "'{framework}' and status 'fail'. If services_not_scanned is not empty, offer to scan them. "
                       'List failed controls with their failed checks and how to fix each.'),
     'explain-and-fix': ("Call explain_finding with rule '{rule}'. Explain what it checks and why it matters, the "
-                        'resources that fail it, and the fix with its downtime and cost. Do not run the command.'),
+                        'resources that fail it, and the fix with its downtime and cost. Do not run the command. '
+                        "For Terraform or CDK, also pass format 'terraform', 'cdk-python', 'cdk-typescript' or 'all'."),
 }
 
 

@@ -777,8 +777,9 @@ def test_stdio_server(filled, tmp_path):
                 tmpl = (await s.list_resource_templates()).resourceTemplates
                 prompts = (await s.list_prompts()).prompts
                 pr = await s.get_prompt('framework-gap', {'framework': 'CIS'})
-                return listed, summ, bad, refused, res, rules, tmpl, prompts, pr
-    listed, summ, bad, refused, res, rules, tmpl, prompts, pr = run(go())
+                fix = await s.get_prompt('explain-and-fix', {'rule': 'EncryptionAtRest'})
+                return listed, summ, bad, refused, res, rules, tmpl, prompts, pr, fix
+    listed, summ, bad, refused, res, rules, tmpl, prompts, pr, fix = run(go())
     assert len(listed) == 26
     assert summ.structuredContent['total_findings'] == TOTAL
     assert bad.isError and 'Additional properties' in bad.content[0].text
@@ -789,4 +790,8 @@ def test_stdio_server(filled, tmp_path):
                                              'ssv2://scan/{account}/{region}/{service}']
     assert [p.name for p in prompts] == ['assess-account', 'ship-exposure-review', 'framework-gap', 'explain-and-fix']
     assert "framework 'CIS'" in pr.messages[0].content.text
+    # The prompt tells the agent about explain_finding's format arg, with every IaC value.
+    fix_text = fix.messages[0].content.text
+    assert "rule 'EncryptionAtRest'" in fix_text and 'format' in fix_text
+    assert all(f"'{f}'" in fix_text for f in results.FIX_FORMATS if f != 'cli')
     assert not (tmp_path / '.mcp_cache').exists()
