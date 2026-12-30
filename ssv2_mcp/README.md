@@ -113,7 +113,7 @@ marker stack. Those tools have `readOnlyHint: false`, `destructiveHint: false`.
 | `ship_kpis` | SHIP KPI block (PBMY `kpi`) | yes, for `services` given |
 | `remediation_plan` | Ordered fix plan, markdown and steps; text only, never runs a command | yes, for `services` given |
 | `load_report` | Load a full report from disk; returns a `report_id` | no |
-| `diff_scans` | New, fixed and unchanged findings between two sources | no |
+| `diff_scans` | New, fixed, removed (resource deleted) and unchanged findings between two sources | no |
 
 Read tools take `source`: `store` (default), `previous` (the scan before the last of
 each service) or a `report_id`. Every answer lists `coverage`: what was scanned, where

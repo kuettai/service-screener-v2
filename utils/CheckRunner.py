@@ -13,9 +13,12 @@ Typical uses
       assert res.statuses() == {'my-bucket': -1}
 
 `check` may be a result key (e.g. 'PublicReadAccessBlock') or a driver method
-name without the '_check' prefix (e.g. 'Access'). When it matches a method,
-only that method runs; otherwise every check of the service runs and the
-results are filtered to that key.
+name without the '_check' prefix (e.g. 'Access'). A result key (any key in the
+service's reporter.json or general.reporter.json, or a name that is no method)
+runs every check of the service and keeps only that key's rows: a method's
+name often differs from the rule it writes, and several methods can write one
+rule. Only a name that is a method and not a result key runs just that method,
+and keeps every key it writes.
 """
 import gc
 import importlib
@@ -26,6 +29,7 @@ import tempfile
 import boto3
 
 import constants as _C
+from utils import PillarFilter
 from utils.Config import Config
 
 EMULATOR_HOST = '127.0.0.1'
@@ -170,8 +174,12 @@ class CheckRunner:
             scanAs = 'GLOBAL' if service in Config.GLOBAL_SERVICES else region
             reg = Screener.scanRegion(scanAs)
             methods = CheckRunner._methodNames(Screener.getServiceModuleDynamically(service))
-            isMethod = bool(check) and check.lower() in methods
-            serv = Screener.prepareServiceRegion(service, scanAs, [], check if isMethod else None)
+            ruleKeys = {k.lower() for k in PillarFilter._reporterConfig(service)}
+            isMethod = bool(check) and check.lower() in methods and check.lower() not in ruleKeys
+            # A result key runs every check; the rows are filtered to it below.
+            serv = Screener.prepareServiceRegion(service, scanAs, [], None)
+            if isMethod:
+                serv.setChecks([check])
 
             resp = serv.advise() or {}
             results = {}

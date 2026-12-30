@@ -30,6 +30,10 @@ class View:
         self.resources = {}             # service -> resources scanned (framework '$length')
         self.frameworks = {}            # report only: name -> framework_<name> entry
         self.meta = {}                  # report only: rule metadata from its summary
+        # store only: (region, service) -> resources with any row (passes too).
+        # A report lists failed rows only, so it has none and diff cannot tell
+        # a deleted resource from a fixed one there.
+        self.present = None
         self.source = kind
 
     def scanned(self):
@@ -51,8 +55,15 @@ def _row(account, region, service, resource, rule, meta, value, scanned_at, sour
 def view_from_records(recs, kind='store', now=None):
     now = time.time() if now is None else now
     view = View(kind, recs[0]['account'] if recs else None)
+    view.present = {}
     for rec in recs:
         svc, reg = rec['service'], rec['region']
+        # A resource with no row left (its only finding was fixed) is still
+        # there: the store keeps it as {} while the scan returns it.
+        # 'gone': resources a later single-check scan no longer returned.
+        gone = set(rec.get('gone') or [])
+        view.present.setdefault((reg, svc), set()).update(
+            rid for rid, rules in rec['results'].items() if isinstance(rules, dict) and rid not in gone)
         when = rec.get('scanned_at') or max((rec.get('check_times') or {}).values(), default=None)
         for rid, rules in rec['results'].items():
             if not isinstance(rules, dict):
@@ -341,7 +352,7 @@ def _keyed(view):
 
 
 def diff(a, b, limit=50):
-    """New, fixed and unchanged findings from a to b, only where both scanned
+    """New, fixed, removed and unchanged findings from a to b, only where both scanned
     the same service and region. Rows outside that overlap are not compared."""
     both = a.scanned() & b.scanned()
     ka, kb = _keyed(a), _keyed(b)
@@ -350,7 +361,14 @@ def diff(a, b, limit=50):
         return (k[1], k[0]) in both
 
     new = [kb[k] for k in kb if inside(k) and k not in ka]
-    fixed = [ka[k] for k in ka if inside(k) and k not in kb]
+    gone = [k for k in ka if inside(k) and k not in kb]
+    # removed: b has no row at all for the resource (it was deleted);
+    # fixed: the resource is still there and the finding is not.
+    def deleted(k):
+        return b.present is not None and k[2] not in b.present.get((k[0], k[1]), ())
+
+    removed = [ka[k] for k in gone if deleted(k)]
+    fixed = [ka[k] for k in gone if not deleted(k)]
     same = [k for k in kb if inside(k) and k in ka]
 
     def slim(rows):
@@ -362,8 +380,8 @@ def diff(a, b, limit=50):
         'compared': [{'service': s, 'region': r} for s, r in sorted(both)],
         'only_in_a': [{'service': s, 'region': r} for s, r in sorted(a.scanned() - both)],
         'only_in_b': [{'service': s, 'region': r} for s, r in sorted(b.scanned() - both)],
-        'counts': {'new': len(new), 'fixed': len(fixed), 'unchanged': len(same),
+        'counts': {'new': len(new), 'fixed': len(fixed), 'removed': len(removed), 'unchanged': len(same),
                    'not_compared_a': sum(1 for k in ka if not inside(k)),
                    'not_compared_b': sum(1 for k in kb if not inside(k))},
-        'new': slim(new), 'fixed': slim(fixed),
+        'new': slim(new), 'fixed': slim(fixed), 'removed': slim(removed),
     }
