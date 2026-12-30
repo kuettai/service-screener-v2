@@ -5,6 +5,7 @@ import re
 from utils.Config import Config
 import utils.Config as cfg
 from utils import ForkResults
+from utils import PillarFilter
 from utils.RemediationResolver import resolve as resolveRemediation
 from utils.Tools import _warn, _info, htmlLink
 import constants as _C
@@ -61,7 +62,8 @@ class Reporter:
             checksCount = checks[self.service]
             
         stats['checksCount'] = checksCount
-        self.stats = stats
+        # --pillar: count only kept rows and the chosen pillars' rules.
+        self.stats = PillarFilter.adjustStat(self.service, stats)
             
 
     def process(self, serviceObjs):

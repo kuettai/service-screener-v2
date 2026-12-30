@@ -3,6 +3,7 @@ Config keys they set."""
 import constants as _C
 from utils.Config import Config
 from utils.SuppressionsManager import SuppressionsManager
+from utils import PillarFilter
 
 
 def isTrue(value):
@@ -35,6 +36,8 @@ def parseOptions(cliOptions):
         'disable_enrichment': isTrue(cliOptions['disable_content_enrichment']),
         'resume': resume,
         'skip_role_check': isTrue(cliOptions.get('skip_role_check')),
+        # 'S,C' from ArguParser (already checked), or None without --pillar.
+        'pillars': cliOptions['pillar'].split(',') if cliOptions.get('pillar') else None,
     }
     cliOptions['crossAccounts'] = opts['crossAccounts']
     return opts
@@ -63,5 +66,8 @@ def initConfig(opts, cliOptions):
         if suppressions_manager.load_suppressions(opts['suppress_file']):
             Config.set('suppressions_manager', suppressions_manager)
     Config.set('disable_custom_pages', opts['disable_custom_pages'])
+    if opts.get('pillars'):
+        # Unset means every pillar.
+        Config.set(PillarFilter.CONFIG_KEY, opts['pillars'])
     Config.set("_SS_PARAMS", cliOptions)
     return awsOptions

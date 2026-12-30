@@ -5,6 +5,7 @@ from utils.Config import Config
 from utils.Tools import _warn, _info
 from frameworks.Framework import Framework
 from frameworks.helper.WATools import WATools
+from utils import PillarFilter
 
 class WAFS(Framework):
     WATools = None
@@ -31,6 +32,11 @@ class WAFS(Framework):
 
             if 'WA' in cfg:
                 tmpParams = cfg['WA']
+
+        if PillarFilter.active():
+            # A --pillar run selects fewer choices and would clear ones a full run selected.
+            print(PillarFilter.WA_TOOL_SKIPPED.format('WAFS'))
+            return
 
         if waTools.preCheck(tmpParams): 
             self.WATools = waTools

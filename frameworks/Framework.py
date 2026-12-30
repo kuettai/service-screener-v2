@@ -5,6 +5,7 @@ import re
 
 from utils.Config import Config
 from services.PageBuilder import escapeFindingValue
+from utils import PillarFilter
 import constants as _C
 
 # The <a> that utils.Tools.htmlLink writes: href is the last attribute, single-quoted.
@@ -164,6 +165,9 @@ class Framework():
     # not in the failure summary counts as passed; a service not in the scan is notRun.
     # (The AdminLTE page still shows both as passed.)
     def checkStatus(self, packed, serv, check):
+        if 'x' in packed:
+            # --pillar left this check's rows out of the report.
+            return 'notRun'
         if 'r' in packed:
             return 'fail'
         if check != '$length' and serv not in self.data:
@@ -199,6 +203,10 @@ class Framework():
                 return {"c": serv, "d": "Need at least 1 "+serv, "r": {}, "l": ''}
             else:
                 return {"c": "Has {} actives {}".format(cnt, serv), "d": "Has #cnt "+serv}
+
+        if not PillarFilter.inScope(serv, check):
+            # --pillar dropped its rows: not evaluated, never a pass.
+            return {"c": check, "x": 1}
         
         if serv in self.data and check in self.data[serv]['summary']:
             tmp = self.data[serv]['summary'][check]
@@ -225,7 +233,12 @@ class Framework():
         comp = 1
         
         checks = ["<dl>"]
+        outOfScope = 0
         for v in packedData:
+            if "x" in v:
+                outOfScope += 1
+                checks.append("<dt class='text-muted'><i class='fas fa-question-circle'></i> [{}] - Not in --pillar scope</dt>".format(v['c']))
+                continue
             if "r" in v:
                 tmp = ['<ul>']
                 for _reg, _affected in v['r'].items():
@@ -242,6 +255,11 @@ class Framework():
                 
             checks.append(c)
         checks.append("</dl>")
+
+        if outOfScope and comp != -1:
+            # --pillar left a mapped check out: the control was not fully
+            # evaluated, so it is not available, never compliant.
+            comp = 0
         
         return ["".join(checks), "<br>".join(links), comp]
     

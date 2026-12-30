@@ -4,6 +4,7 @@ import json
 import shutil
 from utils.Config import Config
 from utils.Tools import _info, _warn
+from utils import PillarFilter
 from services.PageBuilder import PageBuilder
 from services.dashboard.DashboardPageBuilder import DashboardPageBuilder
 from frameworks.FrameworkPageBuilder import FrameworkPageBuilder
@@ -204,7 +205,7 @@ class OutputGenerator:
                         stat_data = json.load(f)
                         # Add suppressed count from reporter
                         stat_data['suppressed'] = reporter.suppressedCount
-                        api_result_array[service]['stats'] = stat_data
+                        api_result_array[service]['stats'] = PillarFilter.adjustStat(service, stat_data)
                         _info(f"Added stats for {service}: {stat_data}")
                 except Exception as e:
                     _warn(f"Failed to load stats for {service}: {e}")
@@ -275,6 +276,9 @@ class OutputGenerator:
             'scanGroups': [g for g in ((Config.get('_SS_PARAMS', {}) or {}).get('scan_groups') or '').split(',') if g],
             'suppressions': suppression_data
         }
+        if PillarFilter.active():
+            # Only with --pillar, so a full report keeps its old shape.
+            api_result_array['__metadata']['pillars'] = PillarFilter.active()
         _info(f"Metadata added with account: {self.account_id}, suppressions: {type(suppression_data)}")
         
         # Add CustomPage data for Cloudscape UI

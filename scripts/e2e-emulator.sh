@@ -9,6 +9,8 @@
 #                                                    # scan then runs with
 #                                                    # --disable-content-enrichment 1
 #                                                    # and PYTHONHASHSEED=0
+#   E2E_PILLAR=S scripts/e2e-emulator.sh             # then scan again with --pillar S
+#                                                    # and check every finding is S (or T)
 #
 # Uses an emulator already healthy on 127.0.0.1:$EMU_PORT, or starts one from
 # $AWS_EMULATOR_BIN (default: aws-emulator on PATH), bound to 127.0.0.1 only,
@@ -159,6 +161,32 @@ if [ -n "${E2E_SNAPSHOT:-}" ]; then
     python3 scripts/report-snapshot.py output.zip --out "$E2E_SNAPSHOT" \
         || { echo "FAIL: report snapshot" >&2; exit 1; }
     echo "snapshot written to $E2E_SNAPSHOT" | tee -a "$SUMMARY"
+fi
+if [ -n "${E2E_PILLAR:-}" ]; then
+    # Second scan of the same seeded emulator with --pillar: every finding in
+    # api-full.json must be of a chosen pillar (or a T text row).
+    echo "== Scanning again with --pillar $E2E_PILLAR"
+    python3 main.py "${SCAN_ARGS[@]}" --pillar "$E2E_PILLAR" 2>&1 | tee "$LOG_DIR/scan-pillar.log"
+    python3 - "$E2E_PILLAR" <<'EOF' | tee -a "$SUMMARY"
+import json, sys, zipfile
+from utils.PillarFilter import parse
+want = set(parse(sys.argv[1])) | {'T'}
+z = zipfile.ZipFile('output.zip')
+name = next(n for n in z.namelist() if n.endswith('/api-full.json'))
+api = json.loads(z.read(name))
+assert api['__metadata'].get('pillars') == parse(sys.argv[1]), api['__metadata']
+bad, kept = [], 0
+for svc, data in api.items():
+    if svc.startswith(('framework_', '__', 'customPage_')) or not isinstance(data, dict):
+        continue
+    for check, card in (data.get('summary') or {}).items():
+        kept += 1
+        if card.get('__categoryMain') not in want:
+            bad.append(f"{svc}.{check}={card.get('__categoryMain')}")
+if bad:
+    sys.exit('FAIL: --pillar kept other pillars: ' + ', '.join(bad))
+print(f"pillar {sys.argv[1]} ok: {kept} failed checks, all in {''.join(sorted(want))}")
+EOF
 fi
 echo "total ${SECONDS}s" | tee -a "$SUMMARY"
 echo "== PASS: ${#SVC_LIST[@]} services seeded, scan exit 0, output.zip has index.html and index-legacy.html"

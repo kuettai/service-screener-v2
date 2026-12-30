@@ -20,6 +20,7 @@ from utils.Checkpoint import Checkpoint
 from utils.ArguParser import ArguParser
 from utils import ForkResults
 from utils import CostExplorer
+from utils import PillarFilter
 from utils.AccountTargets import exitOnCredentialError
 from utils.Tools import _info, _warn
 from utils.AwsRegionSelector import AwsRegionSelector
@@ -148,11 +149,24 @@ def summarizeScan(overallTimeStart):
 
     hasGlobal = collect_fork_results(contexts, serviceStat, scanned)
 
+    # --pillar: the one place rows of other pillars are dropped, before any
+    # report, framework or export reads contexts. __fork/ keeps every row.
+    executed = scanned['rules']
+    keptRows = PillarFilter.apply(contexts)
+    if keptRows is not None:
+        scanned['rules'] = keptRows
+
     timespent = round(time.time() - overallTimeStart, 3)
     scanned['timespent'] = timespent
     Config.set('SCREENER-SUMMARY', scanned)
 
-    print("Total Resources scanned: " + str(number_format(scanned['resources'])) + " | No. Rules executed: " + str(number_format(scanned['rules'])))
+    print("Total Resources scanned: " + str(number_format(scanned['resources'])) + " | No. Rules executed: " + str(number_format(executed)))
+    if keptRows is not None:
+        print("--pillar {}: kept {} rule results; rows of other pillars are left out of the report".format(
+            PillarFilter.label(), number_format(keptRows, 0)))
+        if not Config.get('disable_custom_pages', False):
+            print("--pillar: the Trusted Advisor, Cost Optimization Hub and Modernize pages are not "
+                  "filtered and show every pillar; add --disable-custom-pages 1 to leave them out")
     print("Time consumed (seconds): " + str(timespent))
     return contexts, serviceStat, hasGlobal
 

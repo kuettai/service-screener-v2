@@ -160,6 +160,25 @@ screener --regions ap-southeast-1 --scan-groups core,data
 screener --regions ap-southeast-1 --scan-groups containers --services s3
 ```
 
+### Pillar filter
+
+Use `--pillar` to report only some Well-Architected pillars. Give one or more letters, comma separated, in any case: `S` Security, `O` Operational Excellence, `R` Reliability, `C` Cost Optimization, `P` Performance Efficiency. Each check belongs to one pillar: the first letter of its `category` in `services/<service>/<service>.reporter.json`.
+
+``` bash
+# Security findings only
+screener --regions ap-southeast-1 --pillar S
+
+# Security and Cost Optimization
+screener --regions ap-southeast-1 --pillar S,C
+```
+
+- Every check still runs, so the scan takes as long as a full scan. Rows of other pillars are left out of the report, `api-raw.json`, `api-full.json`, `workItem.xlsx` and the framework pages. The summary counts (findings, rules run, checks) count only the rows kept.
+- A framework control that maps to a check left out by `--pillar` is never shown as compliant. It shows as not available, and the check shows as "Not in --pillar scope" (`notRun` in `api-full.json`).
+- `T` is not a pillar: it marks text rows that feed service pages, such as the GuardDuty findings list. These rows are always kept, and `--pillar T` is refused.
+- An unknown letter stops the run with a usage error (exit code 2) before any AWS call.
+- The Trusted Advisor, Cost Optimization Hub and Modernize pages are not filtered: they come from AWS-side data and still show every pillar (for example cost savings in a `--pillar S` report). The run prints a line saying so. Add `--disable-custom-pages 1` to leave them out.
+- The Well-Architected Tool is not updated under `--pillar`: WAFS and WAFS2027 make no WA Tool call (no workload, answer or milestone) and print "WA Tool was not updated because --pillar is set". A partial run would otherwise clear choices that a full run selected. The framework pages are still built from the kept rows.
+
 ## Performance Options
 
 ### Disable Custom Pages
