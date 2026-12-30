@@ -47,6 +47,17 @@ def test_known_calls_are_found(found):
         assert pair in pairs, pair
 
 
+def test_mcp_server_code_is_checked(found):
+    # ssv2_mcp/ is scanned, so a call only the MCP server makes is checked too
+    assert 'ssv2_mcp' in ips.SCAN
+    mcp = {(s, m) for s, m, rel, _ in found if rel.startswith('ssv2_mcp' + os.sep)}
+    assert ('sts', 'get_caller_identity') in mcp
+    # MCP decorators and tool names (list_resources, get_findings, ...) are not boto3 calls
+    assert not {m for _, m in mcp} & {m for _, m in ips.NOT_BOTO3_IN}
+    problems, _ = ips.check([('kendra', 'list_indices', os.path.join('ssv2_mcp', 'x.py'), 'any service')])
+    assert any('not in docs/iam/action-map.json' in p for p in problems), problems
+
+
 def test_new_unmapped_call_fails():
     problems, _ = ips.check([('s3', 'get_object', 'services/s3/x.py', 'same folder')])
     assert any('not in docs/iam/action-map.json' in p for p in problems), problems

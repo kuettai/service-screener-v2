@@ -32,6 +32,12 @@ At scan start, Service Screener checks the identity it runs as. It warns if that
 
 - iam:SetSecurityTokenServicePreferences
 
+## The MCP server (`ssv2-mcp`)
+
+The MCP server ([ssv2_mcp](../../ssv2_mcp/)) runs the same checks, so it needs the same policies: SecurityAudit, ViewOnlyAccess and [ServiceScreenerExtraRead.json](ServiceScreenerExtraRead.json). It also needs `cloudformation:CreateStack` on stacks named `ssv2-*`, for its `ssv2-mcp-xxxxxxxxxxxx` marker stack (one per account per server start). It never deletes a stack.
+
+It does not need AWSCloudShellFullAccess (it runs on your machine, not in CloudShell) or `iam:SetSecurityTokenServicePreferences` (it does no cross-account scans). `scripts/iam_policy_sync.py` also checks the code in `ssv2_mcp/`.
+
 ## Why CloudFormation Permissions Are Required
 
 Service Screener creates one empty CloudFormation stack during each run (one per account in a cross-account scan). The stack is an audit trail of every Service Screener run in the account. Many runs are done by AWS Partners assessing a customer's account, so the customer can see who ran it and when. This stack:
