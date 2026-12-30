@@ -164,6 +164,9 @@ def summarizeScan(overallTimeStart):
     if keptRows is not None:
         print("--pillar {}: kept {} rule results; rows of other pillars are left out of the report".format(
             PillarFilter.label(), number_format(keptRows, 0)))
+        if not Config.get('disable_custom_pages', False):
+            print("--pillar: the Trusted Advisor, Cost Optimization Hub and Modernize pages are not "
+                  "filtered and show every pillar; add --disable-custom-pages 1 to leave them out")
     print("Time consumed (seconds): " + str(timespent))
     return contexts, serviceStat, hasGlobal
 
