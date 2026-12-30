@@ -12,7 +12,7 @@ Unlike security-only scanners, Service Screener MCP provides **deterministic fin
 |---------|---------|
 | **Transport** | stdio (local) |
 | **Protocol** | MCP 2024-11-05 |
-| **Tools** | 14 (13 read-only, 1 write) |
+| **Tools** | 14 (7 read-only; `run_scan` and the 6 WA tools can start a scan) |
 | **Auth** | AWS credentials (inherited from environment) |
 | **Dependencies** | Python 3.13+, `mcp>=1.28.0,<2` (mcp 2.x is not supported yet) |
 
@@ -31,14 +31,20 @@ Unlike security-only scanners, Service Screener MCP provides **deterministic fin
 
 | Tool | Description |
 |------|-------------|
-| `run_scan` | Start a scan (async, non-blocking). Returns immediately. |
+| `run_scan` | Start a scan (async, non-blocking). Returns immediately. Takes `regions`, `services`, `frameworks`, `profile` |
 | `get_scan_status` | Check scan progress — reports per-service completion % |
 
 ### Findings & Analysis (reads from cached scan results)
 
+The 6 WA tools (`get_wa_score` and the 5 pillar tools) start a full scan when no results
+are cached (`get_wa_score` skips it with `auto_scan: false`). A scan creates the
+CloudFormation marker stack (audit trail), so these tools are marked `readOnlyHint: false`.
+Rules with category `T` are informational text: they show with pillar `Text` and count
+in no pillar.
+
 | Tool | Description |
 |------|-------------|
-| `get_findings` | Query findings with filters (service, severity, pillar, status) |
+| `get_findings` | Query failed checks with filters (account, service, severity, pillar). `status` takes only `Fail`: passing checks are not stored |
 | `get_summary` | Aggregated counts by service, pillar, and severity |
 | `get_wa_score` | Well-Architected score across all 5 pillars with severity breakdown |
 | `get_security_risks` | Security pillar findings (IAM, encryption, network exposure) |
@@ -87,17 +93,44 @@ pip install -r usecases/mcp/mcp_server/requirements.txt
 
 ## Configuration
 
-### Claude Desktop / Cursor
+Every client starts the server the same way: the venv's Python runs `server.py`.
+Use **absolute paths**. Relative paths such as `.venv/bin/python` break, because a
+client starts the server from its own folder, not from the repo.
 
-Add to your MCP client configuration (`claude_desktop_config.json`):
+In the snippets, replace:
 
-**Mac/Linux:**
+| Placeholder | Meaning | Example |
+|-------------|---------|---------|
+| `/ABS/PATH/service-screener-v2` | your clone | `/home/me/service-screener-v2` |
+| `your-profile` | a read-only AWS profile | `audit-ro` |
+| `ap-southeast-1` | region used when `run_scan` gets no `regions` | `us-east-1` |
+
+The venv is the one from Installation (`<repo>/.venv`). Print both paths from the
+repo root, with the venv active:
+
+```bash
+python -c "import sys; print(sys.executable)"   # command
+realpath usecases/mcp/mcp_server/server.py      # args[0]
+```
+
+`server.py` sets its own working directory to the repo root, so no client needs `cwd`.
+Clients that take a `cwd` key (Amazon Quick) can set it to the repo anyway.
+The other clients below have no `cwd` key; do not add one.
+
+The `env` block is optional. Without it the server uses the AWS setup of the user
+that runs the client (`AWS_PROFILE`, `~/.aws/config`, an instance role).
+`run_scan` also takes a `profile` argument per call.
+
+### Kiro (IDE and CLI)
+
+File: `~/.kiro/settings/mcp.json` (all workspaces) or `.kiro/settings/mcp.json` (one workspace).
+
 ```json
 {
   "mcpServers": {
     "service-screener": {
-      "command": ".venv/bin/python",
-      "args": ["usecases/mcp/mcp_server/server.py"],
+      "command": "/ABS/PATH/service-screener-v2/.venv/bin/python",
+      "args": ["/ABS/PATH/service-screener-v2/usecases/mcp/mcp_server/server.py"],
       "env": {
         "AWS_PROFILE": "your-profile",
         "AWS_DEFAULT_REGION": "ap-southeast-1"
@@ -107,13 +140,77 @@ Add to your MCP client configuration (`claude_desktop_config.json`):
 }
 ```
 
-**Windows:**
+### Claude Desktop
+
+File: `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS),
+`%APPDATA%\Claude\claude_desktop_config.json` (Windows) or
+`~/.config/Claude/claude_desktop_config.json` (Linux). Restart Claude Desktop after editing.
+
 ```json
 {
   "mcpServers": {
     "service-screener": {
-      "command": ".venv\\Scripts\\python.exe",
-      "args": ["usecases\\mcp\\mcp_server\\server.py"],
+      "command": "/ABS/PATH/service-screener-v2/.venv/bin/python",
+      "args": ["/ABS/PATH/service-screener-v2/usecases/mcp/mcp_server/server.py"],
+      "env": {
+        "AWS_PROFILE": "your-profile",
+        "AWS_DEFAULT_REGION": "ap-southeast-1"
+      }
+    }
+  }
+}
+```
+
+### Claude Code
+
+```bash
+claude mcp add --scope user \
+  --env AWS_PROFILE=your-profile AWS_DEFAULT_REGION=ap-southeast-1 \
+  --transport stdio service-screener -- \
+  /ABS/PATH/service-screener-v2/.venv/bin/python \
+  /ABS/PATH/service-screener-v2/usecases/mcp/mcp_server/server.py
+```
+
+Keep the transport option between the env pairs and the server name. The env
+option takes several `KEY=value` pairs, so Claude Code reads a name right after
+them as one more pair and refuses it.
+
+Or put the Claude Desktop block above in `.mcp.json` at the root of a project.
+Check it with `claude mcp list`.
+
+### Amazon Q Developer CLI
+
+Add the server to the `mcpServers` field of an agent file in `~/.aws/amazonq/cli-agents/`
+(for example `default.json`):
+
+```json
+{
+  "mcpServers": {
+    "service-screener": {
+      "command": "/ABS/PATH/service-screener-v2/.venv/bin/python",
+      "args": ["/ABS/PATH/service-screener-v2/usecases/mcp/mcp_server/server.py"],
+      "env": {
+        "AWS_PROFILE": "your-profile",
+        "AWS_DEFAULT_REGION": "ap-southeast-1"
+      }
+    }
+  }
+}
+```
+
+Check it with `/tools` in a `q chat` session.
+
+### Cursor
+
+File: `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project).
+
+```json
+{
+  "mcpServers": {
+    "service-screener": {
+      "type": "stdio",
+      "command": "/ABS/PATH/service-screener-v2/.venv/bin/python",
+      "args": ["/ABS/PATH/service-screener-v2/usecases/mcp/mcp_server/server.py"],
       "env": {
         "AWS_PROFILE": "your-profile",
         "AWS_DEFAULT_REGION": "ap-southeast-1"
@@ -130,37 +227,26 @@ Paste in **Settings → Capabilities → MCP → Add Server**:
 ```json
 {
   "name": "service-screener",
-  "command": ".venv/bin/python",
-  "args": ["usecases/mcp/mcp_server/server.py"],
-  "cwd": "/path/to/service-screener-v2"
+  "command": "/ABS/PATH/service-screener-v2/.venv/bin/python",
+  "args": ["/ABS/PATH/service-screener-v2/usecases/mcp/mcp_server/server.py"],
+  "cwd": "/ABS/PATH/service-screener-v2"
 }
 ```
 
-> **Tip:** On Amazon Quick, use absolute paths for `cwd` to ensure the server resolves correctly regardless of where Quick launches from.
+### Windows
 
-### Kiro IDE
+Same blocks, with Windows paths. In JSON, every `\` is written `\\`:
 
-Create `.kiro/settings/mcp.json` in the `service-screener-v2` project root.
-
-**Mac/Linux** (rename `mcp-linux.json` → `mcp.json`):
 ```json
 {
   "mcpServers": {
     "service-screener": {
-      "command": ".venv/bin/python",
-      "args": ["usecases/mcp/mcp_server/server.py"]
-    }
-  }
-}
-```
-
-**Windows** (rename `mcp-windows.json` → `mcp.json`):
-```json
-{
-  "mcpServers": {
-    "service-screener": {
-      "command": ".venv\\Scripts\\python.exe",
-      "args": ["usecases\\mcp\\mcp_server\\server.py"]
+      "command": "C:\\ABS\\PATH\\service-screener-v2\\.venv\\Scripts\\python.exe",
+      "args": ["C:\\ABS\\PATH\\service-screener-v2\\usecases\\mcp\\mcp_server\\server.py"],
+      "env": {
+        "AWS_PROFILE": "your-profile",
+        "AWS_DEFAULT_REGION": "ap-southeast-1"
+      }
     }
   }
 }
@@ -229,15 +315,19 @@ mcp_server/
 ### Cache Strategy
 
 ```
-Tool call → Check cache (adminlte/aws/{account_id}/api-full.json)
-  ├─ Cache EXISTS  → Parse and return (instant)
-  └─ Cache MISSING → Return "no results, run scan first"
+Tool call → adminlte/aws/{account_id}/api-full.json   (full report; any account if no account_id)
+  ├─ missing, no account_id → __fork/<service>.json     (last run's per-service results,
+  │                                                       joined with services/*/*.reporter.json)
+  └─ nothing → "no results, run scan first"
 ```
 
+- With `account_id`, only that account's `api-full.json` is read; another account's results are never returned.
+- `__fork/` results skip suppressions (those apply only in a full report).
 - One scan produces findings for **all pillars** — subsequent queries are filtered reads
 - Cache age returned in every response so the client can decide freshness
 - `run_scan` is non-blocking — starts in background, returns immediately
-- `get_scan_status` reports progress (completed services / total)
+- One scan at a time: while a scan runs (from `run_scan` or a WA tool), `run_scan` returns `already_running` and the read tools return `scan_running`, because the scan has removed the old results
+- `get_scan_status` reports progress (completed services / total), or the age and source of cached results
 
 ## How It Differs from Prowler
 
@@ -274,7 +364,9 @@ ls frameworks/        # Each directory = a supported framework
 | Timeout on `run_scan` | Full scan takes 3-5 min | Scan is async — use `get_scan_status` to poll |
 | `ModuleNotFoundError: multiprocess` | Missing SS dependencies | `pip install -r requirements.txt` |
 | `FileNotFoundError: adminlte/aws` | Wrong working directory | Server auto-resolves paths; ensure the `usecases/mcp/mcp_server/server.py` path is correct |
-| 0 findings returned | Cache path mismatch | Ensure scan completed — check `adminlte/aws/{account_id}/api-full.json` exists |
+| 0 findings returned | No failed checks, or wrong account | Check `adminlte/aws/{account_id}/api-full.json` or `__fork/` exists; call `get_scan_status` |
+| `scan_running` or `already_running` | A scan is running; its results are not complete yet | Poll `get_scan_status` until it is done |
+| WA tool slow on first call | No cached results, so it runs a full scan (stops after 600 s) | Call `run_scan` with `services` first and poll `get_scan_status` |
 | `InvalidClientTokenId` | No/wrong AWS credentials | Set `AWS_PROFILE` or configure `~/.aws/credentials` |
 
 ## License

@@ -34,6 +34,17 @@ How to cut a release: [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Fixed
 
+- MCP server (`usecases/mcp/mcp_server/`):
+  - Findings from `__fork/` (before `api-full.json` exists) were always 0. The `__fork/` rows are now joined with each service's `reporter.json`, and only failed rows (status -1) are kept, the same rows `api-full.json` holds. `get_findings`, `get_summary` and the WA tools now return them. Suppressions are not applied to `__fork/` rows.
+  - `get_scan_status` said "No scan results found" next to `has_cached_results: true` when called without `account_id`, or when only `__fork/` results existed. It now reads the same results as the findings tools and also returns their `source`.
+  - `run_scan` takes `profile` and passes it to `main.py --profile`. A name that is not a valid AWS profile name is refused.
+  - `get_findings` takes `account_id`, as `get_summary` does. With an `account_id`, only that account's `api-full.json` is read: never another account's results. An ID that is not 12 digits gives no results.
+  - `get_findings` `status` takes only `Fail`, since results hold failed checks only. `Pass` and `New` used to return 0 findings; they now return an `invalid_status` error.
+  - `get_wa_score` and the 5 pillar tools are marked `readOnlyHint: false`: with no cached results they run a scan, which creates the CloudFormation marker stack. Their auto-scan now runs off the event loop, so the server keeps answering over stdio during the scan. Only one scan runs at a time: while an auto-scan or a `run_scan` scan runs, `run_scan` returns `already_running`, and `get_findings`, `get_summary` and the WA tools return `scan_running` instead of the half-written results. A half-written `api-full.json` is skipped instead of raising an error.
+  - Rules with category `T` (informational text, 7 rules) showed pillar "Unknown" in `list_rules`, and counted as Operational Excellence in findings. Both now say "Text", the report's own name, and count in no pillar.
+  - Removed the unused `.mcp_cache/` folder and `save_scan_results`; the server no longer creates `.mcp_cache/` on start. Fixed the results path in the `cache.py` docstring.
+  - `usecases/mcp/README.md`: client configs for Kiro, Claude Desktop (macOS, Windows, Linux), Claude Code, Amazon Q Developer CLI, Cursor and Amazon Quick, with absolute paths. The `claude mcp add` command keeps `--transport stdio` between `--env` and the name, which Claude Code needs.
+  - Tests use real `__fork/` and `api-full.json` files from an AWS Emulator scan (`tests/fixtures/mcp/`) and check finding counts.
 - `s3` `MacieToEnable` and `guardduty` `detectiveNotEnabled` no longer advise Macie or Detective in a Region that does not offer them (ap-southeast-5 today). botocore's endpoint data decides, with no AWS call. The other Macie checks record "Macie is not offered in this Region" there.
 
 ## 2.7.0 - 2026-12-21

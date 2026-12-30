@@ -8,12 +8,15 @@ import json
 from mcp.types import Tool, TextContent, ToolAnnotations
 
 from cache import cache_manager
+from scanner import get_scan_progress
 
 # Category code → pillar
 CATEGORY_MAP = {
     "S": "Security",
     "O": "Operational Excellence",
-    "T": "Operational Excellence",
+    # 'T' is informational text, not a pillar: the report names it "Text" and
+    # leaves it out of pillar counts (services/PageBuilder.py, services/Reporter.py).
+    "T": "Text",
     "R": "Reliability",
     "P": "Performance Efficiency",
     "C": "Cost Optimization",
@@ -34,14 +37,19 @@ TOOLS = [
     Tool(
         name="get_findings",
         description=(
-            "Get findings from the latest scan. Filters by service, severity, "
-            "pillar, or status. Returns findings from cache if available, "
+            "Get failed checks (findings) from the latest scan. Filters by account, "
+            "service, severity and pillar. Passing checks are not stored, so every "
+            "finding has status FAIL. Returns findings from cache if available, "
             "otherwise indicates a scan is needed."
         ),
         annotations=ToolAnnotations(readOnlyHint=True),
         inputSchema={
             "type": "object",
             "properties": {
+                "account_id": {
+                    "type": "string",
+                    "description": "12-digit AWS account ID (optional, uses latest scan if omitted)",
+                },
                 "service": {
                     "type": "string",
                     "description": "Filter by service (e.g., 'ec2', 'iam')",
@@ -52,11 +60,11 @@ TOOLS = [
                 },
                 "pillar": {
                     "type": "string",
-                    "description": "Filter by WA pillar: Security, Reliability, Operational Excellence, Performance Efficiency, Cost Optimization",
+                    "description": "Filter by WA pillar: Security, Reliability, Operational Excellence, Performance Efficiency, Cost Optimization, or Text (informational rules)",
                 },
                 "status": {
                     "type": "string",
-                    "description": "Filter by status: New, Pass, Fail",
+                    "description": "Only 'Fail' is supported: results hold failed checks only. Any other value is an error.",
                 },
                 "limit": {
                     "type": "integer",
@@ -96,7 +104,27 @@ async def handle_tool(name: str, arguments: dict) -> list[TextContent]:
     return [TextContent(type="text", text=f"Unknown findings tool: {name}")]
 
 
+def _scan_running_reply() -> list[TextContent] | None:
+    """While a scan runs, the old results are gone and the new ones partial."""
+    if get_scan_progress()["status"] != "running":
+        return None
+    return [TextContent(type="text", text=json.dumps({
+        "status": "scan_running",
+        "message": "A scan is still running. Poll get_scan_status, then ask again.",
+    }))]
+
+
 async def _handle_get_findings(args: dict) -> list[TextContent]:
+    status = args.get("status")
+    if status and status.lower() != "fail":
+        return [TextContent(type="text", text=json.dumps({
+            "status": "invalid_status",
+            "message": "Only status 'Fail' is supported: scan results hold failed checks only.",
+        }))]
+
+    if busy := _scan_running_reply():
+        return busy
+
     account_id = args.get("account_id")
     cached = cache_manager.get_scan_results(account_id)
 
@@ -119,8 +147,6 @@ async def _handle_get_findings(args: dict) -> list[TextContent]:
         findings = [f for f in findings if f["severity"].lower() == severity.lower()]
     if pillar := args.get("pillar"):
         findings = [f for f in findings if f["pillar"].lower() == pillar.lower()]
-    if status := args.get("status"):
-        findings = [f for f in findings if f["status"].lower() == status.lower()]
 
     limit = args.get("limit", 50)
     total = len(findings)
@@ -138,6 +164,9 @@ async def _handle_get_findings(args: dict) -> list[TextContent]:
 
 
 async def _handle_get_summary(args: dict) -> list[TextContent]:
+    if busy := _scan_running_reply():
+        return busy
+
     account_id = args.get("account_id")
     cached = cache_manager.get_scan_results(account_id)
 
@@ -183,6 +212,7 @@ def _extract_findings(data: dict) -> list[dict]:
                {criticality, shortDesc, __categoryMain, value}
 
     All entries in "detail" are findings (failures). Passing checks are not listed.
+    cache.py returns __fork/ results in this same shape.
     """
     findings = []
 
