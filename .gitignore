@@ -30,7 +30,8 @@ __pycache__/
 build/
 build.log
 develop-eggs/
-# dist/
+# dist/ (not everywhere: adminlte/aws/res/dist/ is tracked). Wheels from setup.py:
+/dist/
 downloads/
 eggs/
 .eggs/

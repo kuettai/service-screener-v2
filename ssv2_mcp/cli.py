@@ -78,8 +78,9 @@ def doctor():
         print('mcp not installed: pip install "mcp>=1.28.0,<2"')
         ok = False
     try:
-        from . import repo_root
-        print(f'clone {repo_root()} (ok)')
+        from . import BUNDLED, repo_root
+        root = repo_root()
+        print(f'checks {root} (bundled in the wheel, ok)' if root == BUNDLED else f'clone {root} (ok)')
     except RuntimeError as e:
         print(e)
         ok = False
