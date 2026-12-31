@@ -476,6 +476,50 @@ def test_top_risks(filled):
     assert sorted(t['pillar'] for t in by_p) == sorted(BY_PILLAR)
 
 
+class TriageWorld(FakeWorld):
+    """Foundation services without a fixture scan clean."""
+
+    def runner(self, service, check, region, session):
+        reg = 'GLOBAL' if service in catalog.GLOBAL_SERVICES else 'us-east-1'
+        if not os.path.exists(os.path.join(FIX, 'store', ACCOUNT, reg, f'{service}.json')):
+            self.runs.append((service, check, region))
+            return {}, []
+        return super().runner(service, check, region, session)
+
+
+def test_triage_scan_pillar(home):
+    h = tools.Handlers(TriageWorld().engine())
+    base = run(h.call('triage_scan', {'region': 'us-east-1', 'n': 50}))
+    assert 'pillar' not in base and base['summary']['total_findings'] > 0
+    # Empty pillar is the same as none: unchanged output shape.
+    same = run(h.call('triage_scan', {'region': 'us-east-1', 'n': 50, 'pillar': ''}))
+    assert same['summary'] == base['summary'] and same['top_risks'] == base['top_risks'] and 'pillar' not in same
+    sec = run(h.call('triage_scan', {'region': 'us-east-1', 'n': 50, 'pillar': 'Security'}))
+    assert sec['pillar'] == 'Security'
+    assert sec['summary']['by_pillar'] == {'Security': base['summary']['by_pillar']['Security']}
+    assert sec['summary']['total_findings'] == base['summary']['by_pillar']['Security']
+    assert sec['top_risks'] and all(t['pillar'] == 'Security' for t in sec['top_risks'])
+    assert sec['top_risks'] == [t for t in base['top_risks'] if t['pillar'] == 'Security'][:len(sec['top_risks'])]
+
+
+@pytest.mark.parametrize('bad', ['Text', 'S', 'security', 'Nope', 5, ['Security'], 'Security\n'])
+def test_triage_scan_bad_pillar_refused_before_any_aws_call(home, bad):
+    w = TriageWorld()
+    out = run(tools.Handlers(w.engine()).call('triage_scan', {'pillar': bad}))
+    assert out['status'] == 'error' and out['error'].startswith('Invalid pillar')
+    assert 'Security, Reliability' in out['error']
+    assert w.runs == [] and w.markers == []
+
+
+def test_triage_scan_pillar_schema_matches_other_tools():
+    tri = next(t for t in tools.TOOLS if t.name == 'triage_scan').inputSchema['properties']['pillar']['enum']
+    assert tri == [p for p in tools.P_FILTER['pillar']['enum'] if p != 'Text']
+    # One list for the schema and the handler check, and it names the same pillars as catalog.
+    assert tri is tools.TRIAGE_PILLARS
+    assert sorted(tri) == sorted(p for p in catalog.PILLARS.values() if p != 'Text')
+    assert [validate.pillar(p, tools.TRIAGE_PILLARS) for p in tri] == tri
+
+
 def test_remediation_plan(filled):
     out = run(handlers().call('remediation_plan', {'min_severity': 'High', 'limit': 3}))
     assert out['total_rules'] == 24 and out['returned'] == 3

@@ -71,6 +71,16 @@ def services(values, known):
     return [service(v, known) for v in dict.fromkeys(values)]
 
 
+def pillar(value, names):
+    """A Well-Architected pillar by its full name, as in the tools' schema enum.
+    names: the allowed full names. 'Text' is not a pillar, so callers leave it out."""
+    if value is None or value == '':
+        return None
+    if not isinstance(value, str) or value not in names:
+        raise InputError(f'Invalid pillar: {value!r}. Use one of: {", ".join(names)}.')
+    return value
+
+
 def int_range(value, default, lo, hi, kind):
     if value is None:
         return default
