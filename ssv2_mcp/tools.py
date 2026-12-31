@@ -2,7 +2,7 @@
 
 New tools: scan, triage_scan, scan_status, findings, summary, top_risks,
 explain_finding, framework_status, ship_kpis, remediation_plan, load_report,
-diff_scans. The 14 stage-1 names still work for one release as deprecated
+diff_scans, and for many accounts org_scan and org_summary (org.py). The 14 stage-1 names still work for one release as deprecated
 aliases (ALIASES), with their old inputs and output shapes.
 """
 import asyncio
@@ -10,7 +10,7 @@ import json
 
 from mcp.types import Tool, ToolAnnotations
 
-from . import catalog, engine as engine_mod, reports, results, store, validate
+from . import catalog, engine as engine_mod, org, reports, results, store, validate
 from .validate import InputError
 
 READ = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True,
@@ -191,7 +191,34 @@ ALIAS_OF = {'list_rules': 'ssv2://rules/{service}', 'get_rule_detail': 'explain_
             'get_summary': 'summary', 'get_wa_score': 'summary', 'get_security_risks': 'findings',
             'get_reliability_risks': 'findings', 'get_operational_gaps': 'findings',
             'get_performance_opportunities': 'findings', 'get_cost_waste': 'findings'}
-ALL_TOOLS = TOOLS + ALIAS_TOOLS
+ORG_TOOLS = [
+    Tool(name='org_scan', annotations=MAY_SCAN,
+         description=('Scan the same services in many accounts of an AWS Organization: an account list or every '
+                      f'active account (organizations:ListAccounts), at most {org.MAX_ACCOUNTS} per call. Assumes '
+                      "role_name in each account as --crossAccounts does (sts:AssumeRole); your own account uses "
+                      'your own credentials. Each account gets its own results (pass account_id to findings, '
+                      "summary, top_risks, diff_scans) and, on its first scan per server start, one empty 'ssv2-mcp-' "
+                      'CloudFormation stack as an audit trail. Accounts whose role cannot be assumed are listed in '
+                      'assume_role_failed; the rest still scan. Returns the org_summary of the scanned accounts.'),
+         inputSchema=_schema({'services': {**_STR_LIST, 'minItems': 1, 'maxItems': 60}},
+                             {'regions': P_FILTER['regions']},
+                             {'accounts': {**_STR_LIST, 'minItems': 1, 'maxItems': org.MAX_ACCOUNTS,
+                                           'description': '12-digit account IDs. Or all_org_accounts.'},
+                              'all_org_accounts': {'type': 'boolean', 'default': False,
+                                                   'description': 'Every active account of the organization (management or delegated administrator account).'},
+                              'role_name': {'type': 'string', 'description': 'Role to assume in each account. Default ServiceScreenerAssumeRole (usecases/crossAccounts/crossAccountRoleCF.yml).'},
+                              'external_id': {'type': 'string', 'description': 'sts:AssumeRole ExternalId, if the role needs one.'},
+                              'include_this_account': {'type': 'boolean', 'default': True,
+                                                       'description': 'Also scan the account of your own credentials. Default true.'},
+                              'n': {'type': 'integer', 'minimum': 1, 'maximum': 50, 'default': 10}},
+                             P_SCAN, required=['services'])),
+    Tool(name='org_summary', annotations=READ,
+         description='Finding counts per account and the top risks across accounts (with how many findings each account has), from the store. No AWS call.',
+         inputSchema=_schema({'accounts': {**_STR_LIST, 'description': 'Default: every account in the store.'}},
+                             {k: P_FILTER[k] for k in ('services', 'regions', 'severity', 'pillar')},
+                             {'n': {'type': 'integer', 'minimum': 1, 'maximum': 50, 'default': 10}})),
+]
+ALL_TOOLS = TOOLS + ORG_TOOLS + ALIAS_TOOLS
 
 
 class Handlers:
@@ -233,8 +260,10 @@ class Handlers:
         account = None
         if source == 'store' and may_scan and svcs and args.get('scan_missing', True):
             sa = self._scan_args(args)
+            # An account org_scan assumed a role into scans with that role again.
+            target = await asyncio.to_thread(org.live_target, self.engine, validate.account(args.get('account_id')))
             scans = await self.engine.ensure(svcs, regs, sa['profile'], None, sa['max_age'],
-                                             sa['force'], sa['wait'])
+                                             sa['force'], sa['wait'], target)
             account = scans['account']
         if source in ('store', 'previous'):
             account = account or validate.account(args.get('account_id')) or await asyncio.to_thread(self._account, args)
@@ -684,6 +713,14 @@ class Handlers:
 
     async def get_cost_waste(self, args):
         return await self._old_pillar('Cost Optimization', args)
+
+    # --- organization -----------------------------------------------------
+
+    async def org_scan(self, args):
+        return await org.org_scan(self, args)
+
+    async def org_summary(self, args):
+        return await org.org_summary(self, args)
 
     # --- dispatch ---------------------------------------------------------
 

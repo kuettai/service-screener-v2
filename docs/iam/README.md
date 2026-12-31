@@ -36,7 +36,9 @@ At scan start, Service Screener checks the identity it runs as. It warns if that
 
 The MCP server ([ssv2_mcp](../../ssv2_mcp/)) runs the same checks, so it needs the same policies: SecurityAudit, ViewOnlyAccess and [ServiceScreenerExtraRead.json](ServiceScreenerExtraRead.json). It also needs `cloudformation:CreateStack` on stacks named `ssv2-*`, for its `ssv2-mcp-xxxxxxxxxxxx` marker stack (one per account per server start). Like the `main.py` stack below, it is an audit trail. It never deletes a stack.
 
-It does not need AWSCloudShellFullAccess (it runs on your machine, not in CloudShell) or `iam:SetSecurityTokenServicePreferences` (it does no cross-account scans). `scripts/iam_policy_sync.py` also checks the code in `ssv2_mcp/`.
+It does not need AWSCloudShellFullAccess (it runs on your machine, not in CloudShell) or `iam:SetSecurityTokenServicePreferences` (it never changes it). `scripts/iam_policy_sync.py` also checks the code in `ssv2_mcp/`.
+
+For `org_scan` (many accounts of an organization), the identity the server runs as also needs `sts:AssumeRole` on the role it assumes in each account (default `ServiceScreenerAssumeRole`, as for `--crossAccounts`), and for `all_org_accounts` `organizations:ListAccounts`, which SecurityAudit already allows. The role in each account needs the same policies as a single-account scan, plus `cloudformation:CreateStack` on `ssv2-*` for its marker stack.
 
 ## Why CloudFormation Permissions Are Required
 
