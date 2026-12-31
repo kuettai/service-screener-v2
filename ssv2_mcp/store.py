@@ -15,9 +15,15 @@ Record:
    "results": {resource: {rule: [status, value]}}}   # every status, passes too
 
 The previous full record is kept as <service>.prev.json for diff_scans.
+
+Every put also writes a dated snapshot, <service>.snapshots/<YYYYmmddTHHMMSSZ>.json:
+the same record with passing rows cut to {} (the resource stays, so diff can
+tell fixed from deleted). The last $SSV2_MCP_SNAPSHOTS (default 30, 0 = off)
+are kept per service; diff_scans since=7d compares against them.
 """
 import json
 import os
+import re
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -141,7 +147,132 @@ def put(account, region, service, results, check=None, errors=(), duration=0.0, 
         rec['errors'] = list(errors) or rec.get('errors', [])
         rec['resources'] = len(merged)
     _write(path, rec)
+    try:
+        _snapshot(path, rec, now, check)
+    except OSError:
+        pass                    # the scan is saved; a missed snapshot only narrows since
     return rec
+
+
+# --- dated snapshots -------------------------------------------------------
+
+SNAPSHOT_KEEP = 30
+_STAMP = '%Y%m%dT%H%M%SZ'
+_STAMP_RE = re.compile(r'^\d{8}T\d{6}Z\.json$')
+_SINCE_RE = re.compile(r'^(\d{1,6})([mhdw])$')
+_UNIT_S = {'m': 60, 'h': 3600, 'd': 86400, 'w': 604800}
+MAX_SINCE_S = 3650 * 86400
+
+
+def snapshot_keep() -> int:
+    """$SSV2_MCP_SNAPSHOTS: how many snapshots to keep per service, 0 to 1000.
+    Anything else falls back to the default."""
+    raw = os.environ.get('SSV2_MCP_SNAPSHOTS', '')
+    if raw.strip().isdigit() and int(raw) <= 1000:
+        return int(raw)
+    return SNAPSHOT_KEEP
+
+
+def _snapdir(path: Path) -> Path:
+    return path.with_name(path.name[:-len('.json')] + '.snapshots')
+
+
+def _snapshot(path: Path, rec: dict, now: float, check=None):
+    keep = snapshot_keep()
+    if keep == 0:
+        return
+    d = _snapdir(path)
+    slim = dict(rec)
+    # Only failed rows matter to diff; a resource with none stays as {} so it still counts as there.
+    slim['results'] = {rid: {k: v for k, v in rules.items()
+                             if isinstance(v, (list, tuple)) and v and v[0] == -1}
+                       for rid, rules in rec['results'].items() if isinstance(rules, dict)}
+    slim['snapshot_at'] = iso(now)
+    slim['snapshot_kind'] = 'check' if check else 'service'
+    # A check scan replaces the newest snapshot when that one is also from a
+    # check scan of the same UTC day (the record is merged, so the new one holds
+    # its state too). Many quick check scans then cannot push older full-scan
+    # snapshots out of the last N. shortcut: within that day, since= sees only
+    # the latest check scan; keep each if finer drift is ever needed.
+    stamp = datetime.fromtimestamp(now, timezone.utc).strftime(_STAMP)
+    files = _snapfiles(d)
+    replace = None
+    if check and files and files[-1].name[:8] == stamp[:8] and files[-1].name != stamp + '.json':
+        last = _read(files[-1])
+        if last and last.get('snapshot_kind') == 'check':
+            replace = files[-1]
+    # Same second: the later scan wins, which is the newer state anyway.
+    _write(d / (stamp + '.json'), slim)
+    if replace is not None:
+        try:
+            replace.unlink()
+        except OSError:
+            pass
+    for old in _snapfiles(d)[:-keep]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+
+
+def _snapfiles(d: Path):
+    if not d.is_dir():
+        return []
+    return sorted(f for f in d.iterdir() if _STAMP_RE.match(f.name))
+
+
+def _stamp_epoch(f: Path) -> float:
+    return datetime.strptime(f.name[:-5], _STAMP).replace(tzinfo=timezone.utc).timestamp()
+
+
+def parse_since(value, now=None) -> float:
+    """'7d', '24h', '30m', '2w' or an ISO date/time -> epoch. A date means its
+    00:00 UTC; a time with no zone is UTC. Refused: anything else, the future,
+    over 10 years back."""
+    now = time.time() if now is None else now
+    if not isinstance(value, str) or not value or len(value) > 40 or value.startswith('-'):
+        raise validate.InputError(f'Invalid since: {value!r}. Use e.g. 7d, 24h, 30m, 2w or 2026-12-01.')
+    v = value.strip()
+    m = _SINCE_RE.match(v)
+    if m:
+        secs = int(m.group(1)) * _UNIT_S[m.group(2)]
+        if secs == 0 or secs > MAX_SINCE_S:
+            raise validate.InputError(f'since must be from 1m to 3650d, got {value!r}')
+        return now - secs
+    try:
+        when = datetime.fromisoformat(v.replace('z', 'Z'))
+    except ValueError:
+        raise validate.InputError(f'Invalid since: {value!r}. Use e.g. 7d, 24h, 30m, 2w or 2026-12-01.')
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    t = when.timestamp()
+    if t > now:
+        raise validate.InputError(f'since {value!r} is in the future')
+    if now - t > MAX_SINCE_S:
+        raise validate.InputError(f'since {value!r} is more than 3650 days ago')
+    return t
+
+
+def snapshot_records(account, cutoff):
+    """(records, oldest): for each region and service of the account, its newest
+    snapshot taken at or before cutoff; and the oldest snapshot time of all."""
+    root = home() / validate.account(account)
+    out, oldest = [], None
+    if not root.is_dir():
+        return out, oldest
+    for d in sorted(root.glob('*/*.snapshots')):
+        files = _snapfiles(d)
+        if not files:
+            continue
+        t0 = _stamp_epoch(files[0])
+        oldest = t0 if oldest is None else min(oldest, t0)
+        # Newest readable one at or before cutoff; a corrupt file is skipped.
+        for f in reversed([f for f in files if _stamp_epoch(f) <= cutoff]):
+            rec = _read(f)
+            if rec and rec.get('account') == account:
+                out.append(rec)
+                break
+    return out, oldest
 
 
 def age_seconds(rec, check=None, now=None):

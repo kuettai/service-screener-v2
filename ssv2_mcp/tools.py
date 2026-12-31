@@ -145,9 +145,12 @@ TOOLS = [
          description='Load a full Service Screener report from local disk: an api-full.json, a report folder or an output.zip. Returns a report_id to pass as source. No AWS call.',
          inputSchema=_schema({'path': {'type': 'string', 'description': "Default: this clone's adminlte/aws/<account>/api-full.json"}})),
     Tool(name='diff_scans', annotations=READ,
-         description="New, fixed, removed (resource gone) and unchanged findings between two sources ('store', 'previous' or report ids), only where both scanned the same service and region.",
+         description=("New, fixed, removed (resource gone) and unchanged findings between two sources ('store', 'previous' or report ids), only where both scanned the same service and region. "
+                      'since (e.g. 7d) compares b with the dated snapshot of each service at or before that time, in place of a.'),
          inputSchema=_schema(P_ACCOUNT, {'a': {'type': 'string', 'default': 'previous'}, 'b': {'type': 'string', 'default': 'store'},
-                                         'limit': {'type': 'integer', 'minimum': 0, 'maximum': MAX_LIMIT, 'default': 50}})),
+                                         'limit': {'type': 'integer', 'minimum': 0, 'maximum': MAX_LIMIT, 'default': 50},
+                                         'since': {'type': 'string', 'maxLength': 40,
+                                                   'description': "Drift window: 30m, 24h, 7d, 2w, or an ISO date/time (UTC if no zone). Uses the newest snapshot at or before it as a."}})),
 ]
 
 # --- deprecated aliases: the stage-1 tools, same inputs ------------------
@@ -459,17 +462,47 @@ class Handlers:
 
     async def diff_scans(self, args):
         limit = validate.int_range(args.get('limit'), 50, 0, MAX_LIMIT, 'limit')
+        since = None
+        if args.get('since') is not None:
+            # Checked first: a bad since never reads the store.
+            since = store.parse_since(args['since'])
+            if args.get('a'):
+                raise InputError('Pass a or since, not both: since picks a.')
         views = []
         for side in ('a', 'b'):
+            if side == 'a' and since is not None:
+                views.append(await self._snapshot_view(args, since))
+                continue
             src = args.get(side) or ('previous' if side == 'a' else 'store')
             v, _, _ = await self._view({'account_id': args.get('account_id'), 'source': src}, may_scan=False)
             views.append(v)
         out = results.diff(views[0], views[1], limit)
+        if since is not None:
+            out['since'] = store.iso(since)
+            out['snapshots'] = views[0].snapshots
         out.update({'a': views[0].source, 'b': views[1].source,
                     'account_a': views[0].account, 'account_b': views[1].account})
         if views[0].account and views[1].account and views[0].account != views[1].account:
             out['note'] = 'The two sources are different accounts.'
         return out
+
+    async def _snapshot_view(self, args, since):
+        """Side a of diff_scans since=: each service's newest snapshot at or before since."""
+        account = validate.account(args.get('account_id')) or await asyncio.to_thread(self._account, args)
+        if account is None:
+            raise InputError('No results in the store yet, so no snapshots. Scan first.')
+        recs, oldest = await asyncio.to_thread(store.snapshot_records, account, since)
+        if not recs:
+            raise InputError(
+                f'No snapshot at or before {store.iso(since)} for account {account}. '
+                + (f'The oldest is from {store.iso(oldest)}; pick a shorter since.' if oldest
+                   else 'There are no snapshots yet: each scan saves one.'))
+        view = await asyncio.to_thread(results.view_from_records, recs, 'snapshot')
+        view.account = account
+        view.source = f'snapshot<={store.iso(since)}'
+        view.snapshots = [{'service': r['service'], 'region': r['region'], 'snapshot_at': r.get('snapshot_at')}
+                          for r in recs]
+        return view
 
     # --- deprecated aliases ----------------------------------------------
 
