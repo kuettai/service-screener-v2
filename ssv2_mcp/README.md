@@ -146,6 +146,32 @@ framework status is computed with the repo's own framework classes; on the emula
 matched `main.py`'s report for all 12 frameworks it computes. `WAFS` and `WAFS2027` call
 the Well-Architected Tool, so the server never computes them: load a full report.
 
+### Fix formats: Terraform and CDK
+
+`remediation_plan` and `explain_finding` take an optional `format`:
+
+| `format` | Adds |
+|---|---|
+| `cli` (default) | nothing: the CLI commands, as before |
+| `terraform` | the Terraform resource and the attributes to set |
+| `cdk-python` | the CDK construct and its Python props |
+| `cdk-typescript` | the CDK construct and its TypeScript props |
+| `all` | the CLI commands and all three snippets |
+
+The snippets come from `ssv2_mcp/remediation_iac.json` (19 Security rules, each a
+change that updates the resource in place). Each rule gets `iac`: `available`,
+`snippets` per format (`resource` or `construct`, `set`, `snippet`, `doc`), `note` and
+`doc`. A rule with no snippet says so (`available: false` and a `message`); none is made
+up. With a format other than `cli`, the answer also has `format` and `review_note`, and
+the plan's markdown shows the snippets (with `terraform` or `cdk-*` alone, it lists the
+resources without their CLI commands; `steps[].commands` stays). The snippets are text
+to review and paste into your own code: the server never runs or applies them and
+never writes to AWS. A `format` not in the list is refused before any scan.
+
+```json
+{"name": "remediation_plan", "arguments": {"services": ["s3"], "format": "terraform"}}
+```
+
 Deprecated aliases (work for one release, then removed): `list_rules`,
 `get_rule_detail`, `list_supported_services`, `list_supported_frameworks`, `run_scan`,
 `get_scan_status`, `get_findings`, `get_summary`, `get_wa_score`, `get_security_risks`,
@@ -187,7 +213,8 @@ The stack stays after the server stops. Clean up: see the root [AGENTS.md](../AG
   Delete `~/.ssv2/mcp/` when you are done.
 - `load_report` reads only files named `api-full.json` and `.zip` files (or a report
   folder); it refuses any other file.
-- `remediation_plan` and `explain_finding` print commands. The server never runs them.
+- `remediation_plan` and `explain_finding` print commands and, with `format`, Terraform
+  and CDK snippets. The server never runs or applies them.
 
 ## Verify
 

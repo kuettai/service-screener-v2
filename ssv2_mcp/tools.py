@@ -59,6 +59,10 @@ P_PAGE = {
     'limit': {'type': 'integer', 'minimum': 0, 'maximum': MAX_LIMIT, 'default': 50},
     'offset': {'type': 'integer', 'minimum': 0, 'default': 0},
 }
+# Fix format of remediation_plan and explain_finding. Schema enum and handler check share it.
+P_FORMAT = {'format': {'type': 'string', 'enum': list(results.FIX_FORMATS), 'default': 'cli',
+                       'description': ("Fix format: 'cli' (default, the CLI commands), 'terraform', 'cdk-python', "
+                                       "'cdk-typescript' or 'all'. Snippets are text to review; a rule with none says so.")}}
 
 
 def _humanize(seconds):
@@ -118,7 +122,7 @@ TOOLS = [
          inputSchema=_schema(P_ACCOUNT, P_SOURCE,
                              {'rule': {'type': 'string'}, 'service': {'type': 'string'},
                               'resource': {'type': 'string', 'description': 'Resource ID or name, to resolve the remediation command for it.'}},
-                             required=['rule'])),
+                             P_FORMAT, required=['rule'])),
     Tool(name='framework_status', annotations=MAY_SCAN,
          description=('Compliance framework status (CIS, NIST, RMiT, PBMY, ...) from the scanned services: control '
                       'counts and each control with its checks. WAFS and WAFS2027 need a full report (load_report).'),
@@ -135,7 +139,8 @@ TOOLS = [
          description='An ordered fix plan as markdown and steps: highest severity first, then fixes with no downtime, no extra cost and no full test. Text only; it never runs a command.',
          inputSchema=_schema(P_ACCOUNT, P_SOURCE, P_FILTER, P_SCAN,
                              {'min_severity': {'type': 'string', 'enum': ['High', 'Medium', 'Low', 'Informational'], 'default': 'Medium'},
-                              'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100, 'default': 20}})),
+                              'limit': {'type': 'integer', 'minimum': 1, 'maximum': 100, 'default': 20}},
+                             P_FORMAT)),
     Tool(name='load_report', annotations=READ,
          description='Load a full Service Screener report from local disk: an api-full.json, a report folder or an output.zip. Returns a report_id to pass as source. No AWS call.',
          inputSchema=_schema({'path': {'type': 'string', 'description': "Default: this clone's adminlte/aws/<account>/api-full.json"}})),
@@ -359,7 +364,11 @@ class Handlers:
         out['top_risks'] = results.top_risks(view, self._rows(view, args, flt), n, by)
         return out
 
+    def _format(self, args):
+        return validate.choice(args.get('format'), results.FIX_FORMATS, 'cli', 'format')
+
     async def explain_finding(self, args):
+        fmt = self._format(args)
         rule = validate.name(args.get('rule'), 'rule')
         svc = validate.service(args['service'], catalog.services()) if args.get('service') else None
         matches = [(s, r) for (s, r) in catalog.all_rules() if r.lower() == rule.lower() and (svc is None or s == svc)]
@@ -386,6 +395,9 @@ class Handlers:
              'remediation': results.remediation_command(view, r, meta)[0]} for r in hits[:20]]}
         if res is not None and not hits:
             detail['findings']['note'] = f'No current finding of {rule} for {res!r} in {view.source}.'
+        if fmt != 'cli':
+            detail.update({'format': fmt, 'iac': results.iac_fix(svc, rule, fmt),
+                           'review_note': results.IAC_REVIEW_NOTE})
         return detail
 
     async def framework_status(self, args):
@@ -429,11 +441,14 @@ class Handlers:
         return out
 
     async def remediation_plan(self, args):
+        fmt = self._format(args)            # before _view: a bad format never scans
         view, scans, flt = await self._view(args)
         limit = validate.int_range(args.get('limit'), 20, 1, 100, 'limit')
         out = self._envelope(view, scans, flt)
         out.update(results.remediation_plan(view, self._rows(view, args, flt),
-                                            args.get('min_severity') or 'Medium', limit))
+                                            args.get('min_severity') or 'Medium', limit, fmt=fmt))
+        if fmt != 'cli':
+            out.update({'format': fmt, 'review_note': results.IAC_REVIEW_NOTE})
         return out
 
     async def load_report(self, args):
