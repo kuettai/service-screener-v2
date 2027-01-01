@@ -10,6 +10,9 @@ from utils import PillarFilter
 class WAFS(Framework):
     WATools = None
     ResultCache = {}
+    # Set in __init__; a full run (None) writes every question.
+    scope = None
+    outOfScope = frozenset()
     def __init__(self, data):
         super().__init__(data)
 
@@ -26,6 +29,10 @@ class WAFS(Framework):
 
         tmpParams = {}
         self.ResultCache = {}
+        # A --services subset run updates only the questions whose mapped
+        # rules were all scanned (see _hookPostItemsLoop). None: full run.
+        self.scope = PillarFilter.serviceScope()
+        self.outOfScope = set()
         if 'others' in cliParams and not cliParams['others'] == None:
             params = cliParams['others']
             cfg = json.loads(params)
@@ -36,10 +43,6 @@ class WAFS(Framework):
         if PillarFilter.active():
             # A --pillar run selects fewer choices and would clear ones a full run selected.
             print(PillarFilter.WA_TOOL_SKIPPED.format('WAFS'))
-            return
-        if PillarFilter.servicesSubset():
-            # Same for a run that scans fewer than all services.
-            print(PillarFilter.WA_TOOL_SKIPPED_SERVICES.format('WAFS'))
             return
 
         if waTools.preCheck(tmpParams): 
@@ -69,6 +72,10 @@ class WAFS(Framework):
                 "-1": []
             }
 
+        maps = self.map.get('mapping', {}).get(title, {}).get(section, [])
+        if not all(PillarFilter.mapItemScanned(self.scope, m) for m in maps):
+            self.outOfScope.add(titleKey)
+
         if not titleKey == None:
             entry = self.WATools.answerSets.get(paired)
             if not isinstance(entry, list):
@@ -94,7 +101,16 @@ class WAFS(Framework):
         if self.WATools == None or self.WATools.HASPERMISSION == False:
             return
 
+        if self.scope is not None:
+            # update_answer replaces a question's choices, so a question with a
+            # rule of an unscanned service is not written at all.
+            questions = [t for t in self.ResultCache if t]
+            print(PillarFilter.WA_TOOL_PARTIAL.format(
+                'WAFS', sum(1 for t in questions if t in self.outOfScope), len(questions)))
+
         for title, opts in self.ResultCache.items():
+            if title in self.outOfScope:
+                continue
             if len(opts["1"]) == 0 and len(opts["-1"]) == 0:
                 continue 
 
