@@ -79,6 +79,7 @@ class WAFS2027(Framework):
     # Set in __init__; a full run (None) writes every question.
     scope = None
     outOfScope = frozenset()
+    partialShown = False
 
     def __init__(self, data):
         super().__init__(data)
@@ -463,7 +464,9 @@ class WAFS2027(Framework):
             _warn(f"[WAFS2027]: {len(self.unmatched)} best practices not found in the WA Tool lens "
                   f"(not written): {', '.join(self.unmatched[:10])}{' ...' if len(self.unmatched) > 10 else ''}")
 
-        if self.scope is not None:
+        if self.scope is not None and not self.partialShown:
+            # The page builder and OutputGenerator both call this: print once.
+            self.partialShown = True
             # A question with a rule of an unscanned service is not written at all.
             print(PillarFilter.WA_TOOL_PARTIAL.format(
                 'WAFS2027', sum(1 for q in self.ResultCache if q in self.outOfScope), len(self.ResultCache)))

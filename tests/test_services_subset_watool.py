@@ -163,3 +163,12 @@ def test_service_scope():
     assert not PillarFilter.mapItemScanned(s, 's3.BucketVersioning')
     assert not PillarFilter.mapItemScanned(s, 'ec2.$length')
     assert PillarFilter.mapItemScanned(None, 'ec2.anything')
+
+
+@pytest.mark.parametrize('cls', [WAFS, WAFS2027])
+def test_subset_line_printed_once_when_mapping_runs_twice(cls, capsys):
+    # The page builder and OutputGenerator both call generateMappingInformation.
+    fw, wa = _run(cls, 'iam')
+    fw.generateMappingInformation()
+    assert capsys.readouterr().out.count('question(s) left untouched') == 1
+    assert 'q-mixed' not in _updated(wa)

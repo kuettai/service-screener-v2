@@ -13,6 +13,7 @@ class WAFS(Framework):
     # Set in __init__; a full run (None) writes every question.
     scope = None
     outOfScope = frozenset()
+    partialShown = False
     def __init__(self, data):
         super().__init__(data)
 
@@ -101,7 +102,9 @@ class WAFS(Framework):
         if self.WATools == None or self.WATools.HASPERMISSION == False:
             return
 
-        if self.scope is not None:
+        if self.scope is not None and not self.partialShown:
+            # The page builder and OutputGenerator both call this: print once.
+            self.partialShown = True
             # update_answer replaces a question's choices, so a question with a
             # rule of an unscanned service is not written at all.
             questions = [t for t in self.ResultCache if t]
