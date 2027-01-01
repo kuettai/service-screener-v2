@@ -254,9 +254,7 @@ SIMLOG=services/ec2/simulation/simulation.log
 # Untracked files where seeds and the scan write: services/*/simulation/ and
 # usecases/wa-summarizer/wafr_report/. output.zip, __fork/ and adminlte/aws/ are gitignored.
 untracked_run_files() {
-    # wafr_report/ is gitignored, so list it without --exclude-standard.
-    { git ls-files --others --exclude-standard -- services
-      git ls-files --others -- usecases/wa-summarizer/wafr_report; } |
+    git ls-files --others --exclude-standard -- services usecases/wa-summarizer/wafr_report |
         grep -E '^services/[^/]+/simulation/|^usecases/wa-summarizer/wafr_report/' | sort
 }
 
