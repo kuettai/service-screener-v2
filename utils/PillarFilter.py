@@ -37,6 +37,49 @@ TEXT = 'T'
 # WAFS / WAFS2027 print this and skip the WA Tool under --pillar.
 WA_TOOL_SKIPPED = ("[{}] WA Tool was not updated because --pillar is set: a partial run "
                    "would clear choices that a full run selected. Run without --pillar to update it.")
+# WAFS / WAFS2027 print this on a run over fewer than all services (--services,
+# --scan-groups, svc::rule). Such a run updates only the WA Tool questions whose
+# mapped rules were all scanned; the others keep the choices they have.
+WA_TOOL_PARTIAL = ("[{}] WA Tool: {} of {} question(s) left untouched because they map rules of "
+                   "services this --services run did not scan; their existing choices are kept. "
+                   "Run with all services to update every question.")
+
+
+def serviceScope():
+    """What this run scans: None on a full run (every default service, no
+    svc::rule filter), else {service: None (every rule) or {rule, ...} (lower
+    case)}. None too when the services are unknown, as in tests and tools that
+    do not go through main.py."""
+    from utils.ArguParser import ArguParser
+    services = (Config.get('_SS_PARAMS', {}) or {}).get('services')
+    if not isinstance(services, str) or services.strip().upper() == 'ALL':
+        return None
+    scope = {}
+    for item in services.split(','):
+        svc, sep, rules = item.strip().lower().partition('::')
+        if not svc:
+            continue
+        if not sep:
+            scope[svc] = None
+        elif svc not in scope or scope[svc] is not None:
+            scope.setdefault(svc, set()).update(r for r in rules.split('^') if r)
+    full = ArguParser.CLI_ARGUMENT_RULES['services']['default'].split(',')
+    if all(scope.get(svc, 0) is None for svc in full):
+        return None
+    return scope
+
+
+def mapItemScanned(scope, item):
+    """Whether a framework map item ('svc.rule' or 'svc.$length') was scanned
+    in this run. Every item is scanned on a full run (scope None)."""
+    if scope is None:
+        return True
+    svc, _, rule = str(item).partition('.')
+    rules = scope.get(svc.lower(), 0)
+    if rules == 0:
+        return False
+    return rules is None or rule == '$length' or rule.lower() in rules
+
 
 _cache = {}
 

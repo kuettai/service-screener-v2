@@ -8,6 +8,17 @@ from utils.Tools import _warn, _info
 class AwsRegionSelector:
 
     @staticmethod
+    def _ask(prompt, hint):
+        """input(), but with no input (closed stdin, e.g. a cron or CI run) print
+        a clear error and exit 2, like an ArguParser usage error."""
+        try:
+            return input(prompt)
+        except EOFError:
+            print()
+            print("Screener: error: no input for the prompt above. " + hint, file=sys.stderr)
+            sys.exit(2)
+
+    @staticmethod
     def get_all_enabled_regions(minimal=False):
         
         ssBoto = Config.get('ssBoto', None)
@@ -63,7 +74,9 @@ class AwsRegionSelector:
             if attempt > 0:
                 _warn("You have entered an invalid option. Please try again.")
             
-            confirm = input("Do you want to process? Please enter 'y' for yes, 'n' for no: ").lower()
+            confirm = AwsRegionSelector._ask(
+                "Do you want to process? Please enter 'y' for yes, 'n' for no: ",
+                "--regions ALL asks to confirm; pipe 'y' to it, or pass --regions with a region list.").lower()
             attempt += 1
             if confirm in ['y', 'n']:
                 break
@@ -83,7 +96,9 @@ class AwsRegionSelector:
             print(region)
         print("--------------------------------------")
 
-        selected_regions = input("Select regions to scan (comma separated): ")
+        selected_regions = AwsRegionSelector._ask(
+            "Select regions to scan (comma separated): ",
+            "Pass --regions, e.g. --regions us-east-1,eu-west-1 or --regions ALL.")
         if not selected_regions:
             return False
 

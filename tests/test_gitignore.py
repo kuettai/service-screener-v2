@@ -21,3 +21,11 @@ def test_new_test_files_are_not_ignored():
         assert not _ignored(path), path
     assert _ignored('testscratch.txt')
     assert _ignored('tests/__pycache__/x.pyc')
+
+
+@pytest.mark.skipif(not shutil.which('git') or not os.path.exists(os.path.join(ROOT, '.git')),
+                    reason='needs a git checkout')
+def test_wafr_report_pdf_is_ignored():
+    # frameworks/WAFS{,2027} write the WA Tool review PDF here after a scan.
+    assert _ignored('usecases/wa-summarizer/wafr_report/WAFR_ss-test_20270101.pdf')
+    assert not _ignored('usecases/wa-summarizer/run_summarizer.sh')

@@ -207,10 +207,12 @@ class S3Bucket(Evaluator):
 
         if resp is None:
             self.results['ServerSideEncrypted'] = [-1, 'Off']
+            self.results['SSEWithKMS'] = [-1, 'Off']
             return
 
+        # SSE-KMS and DSSE-KMS (aws:kms, aws:kms:dsse) pass; SSE-S3 (AES256) fails.
         if "kms" not in resp.get('ServerSideEncryptionConfiguration').get('Rules')[0].get('ApplyServerSideEncryptionByDefault').get('SSEAlgorithm'):
-            self.results['SSEWithKMS'] = [1, 'On']
+            self.results['SSEWithKMS'] = [-1, 'Off']
 
     def _checkAccess(self):
         self.results.update(self.getAccessResults())

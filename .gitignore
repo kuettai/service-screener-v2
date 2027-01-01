@@ -6,6 +6,8 @@ test*
 !**/tests/**
 crossAccounts.json
 output.zip
+# WAFR_*.pdf that WAFS / WAFS2027 write after a scan
+usecases/wa-summarizer/wafr_report/
 __fork
 adminlte/aws/**/
 adminlte/aws/**/*.html

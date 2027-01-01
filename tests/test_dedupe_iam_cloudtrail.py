@@ -279,7 +279,7 @@ def test_identity_providers_and_credential_report_read_once():
     acc._checkPrincipalInventorySummary()
 
     assert acc.results['hasExternalIdentityProvider'] == [1, 'IAM identity providers: 1 SAML, 0 OIDC']
-    assert acc.results['iamUsersWithFederationAvailable'] == [1, 'alice']
+    assert acc.results['iamUsersWithFederationAvailable'] == [-1, 'alice']
     inv = acc.results['principalInventorySummary']
     assert inv[0] == 0 and 'IAM SAML providers: 1' in inv[1] and 'IAM OIDC providers: 0' in inv[1]
     st['iamClient'].assert_no_pending_responses()
@@ -572,7 +572,7 @@ def test_customer_policies_listed_once():
         {'Scope': 'Local'})
     assert [p['PolicyName'] for p in acc._getCustomerPolicies()] == ['MyReadOnly']
     acc._checkUnnecessaryCustomPolicies()
-    assert acc.results['unnecessaryCustomPolicies'] == [1, 'MyReadOnly']
+    assert acc.results['unnecessaryCustomPolicies'] == [-1, 'MyReadOnly']
     st['iamClient'].assert_no_pending_responses()
 
 

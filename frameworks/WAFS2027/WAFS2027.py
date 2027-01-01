@@ -76,6 +76,10 @@ class WAFS2027(Framework):
             the practice needs manual review
     Only 1 is ever written to the WA Tool as a selected choice.
     """
+    # Set in __init__; a full run (None) writes every question.
+    scope = None
+    outOfScope = frozenset()
+    partialShown = False
 
     def __init__(self, data):
         super().__init__(data)
@@ -90,6 +94,10 @@ class WAFS2027(Framework):
         self.rawStatus = self._loadRawStatus()
         self.checkErrors = self._loadCheckErrors()
         self._raisedCache = {}
+        # A --services subset run updates only the questions whose mapped
+        # rules were all scanned (see _hookPostItemsLoop). None: full run.
+        self.scope = PillarFilter.serviceScope()
+        self.outOfScope = set()
 
         cliParams = Config.get('_SS_PARAMS') or {}
         tmpParams = {}
@@ -412,6 +420,10 @@ class WAFS2027(Framework):
             self.unmatched.append(bpId)
             return title, section, checks, comp
 
+        maps = self.map.get('mapping', {}).get(title, {}).get(section, [])
+        if not all(PillarFilter.mapItemScanned(self.scope, m) for m in maps):
+            self.outOfScope.add(info['questionId'])
+
         entry = self.ResultCache.setdefault(
             info['questionId'], {"choices": [], "failed": [], "passed": [], "notEvaluated": []})
         if info['choiceId'] not in entry['choices']:
@@ -452,7 +464,16 @@ class WAFS2027(Framework):
             _warn(f"[WAFS2027]: {len(self.unmatched)} best practices not found in the WA Tool lens "
                   f"(not written): {', '.join(self.unmatched[:10])}{' ...' if len(self.unmatched) > 10 else ''}")
 
+        if self.scope is not None and not self.partialShown:
+            # The page builder and OutputGenerator both call this: print once.
+            self.partialShown = True
+            # A question with a rule of an unscanned service is not written at all.
+            print(PillarFilter.WA_TOOL_PARTIAL.format(
+                'WAFS2027', sum(1 for q in self.ResultCache if q in self.outOfScope), len(self.ResultCache)))
+
         for questionId, res in self.ResultCache.items():
+            if questionId in self.outOfScope:
+                continue
             # A choice is selected only when every BP that resolved to it
             # passed; any failure withdraws it.
             results = {c: self.choiceResults.get((questionId, c), []) for c in res['choices']}

@@ -495,7 +495,7 @@ class IamAccount(IamCommon):
             
             if unused_policies:
                 self.results['unusedCustomerManagedPolicy'] = [
-                    len(unused_policies), 
+                    -1,
                     '<br>'.join(unused_policies)
                 ]
                 
@@ -558,7 +558,7 @@ class IamAccount(IamCommon):
                 
                 if users_with_credentials:
                     self.results['iamUsersWithFederationAvailable'] = [
-                        len(users_with_credentials),
+                        -1,
                         '<br>'.join(users_with_credentials)
                     ]
                     
@@ -599,7 +599,7 @@ class IamAccount(IamCommon):
             
             if potentially_unnecessary:
                 self.results['unnecessaryCustomPolicies'] = [
-                    len(potentially_unnecessary),
+                    -1,
                     '<br>'.join(potentially_unnecessary)
                 ]
                 
@@ -657,7 +657,7 @@ class IamAccount(IamCommon):
             # Store results if any policies have issues
             if policies_with_issues:
                 self.results['missingPolicyConditions'] = [
-                    len(policies_with_issues),
+                    -1,
                     '<br>'.join(policies_with_issues)
                 ]
                 
@@ -828,7 +828,7 @@ class IamAccount(IamCommon):
             
             if entities_without_boundaries:
                 self.results['missingPermissionsBoundaries'] = [
-                    len(entities_without_boundaries),
+                    -1,
                     '<br>'.join(entities_without_boundaries)
                 ]
         
