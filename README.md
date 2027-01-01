@@ -143,6 +143,10 @@ screener --regions ALL
 screener --regions us-east-1 --services s3 --suppress_file ./suppressions.json
 ```
 
+A run over fewer than all services (`--services s3`, `--scan-groups`, `s3::<rule>`) does not update the Well-Architected Tool: WAFS and WAFS2027 print "WA Tool was not updated because --services is a subset" and make no WA Tool call, so a partial run cannot clear choices a full run selected. Leave out `--services` (or pass `--services ALL`) to update it.
+
+`--regions ALL` asks you to confirm. With no input (closed stdin, as in cron or CI) it stops with an error and exit code 2; pass `--regions` with a region list instead.
+
 ### Scan Groups
 
 Use `--scan-groups` to scan named groups of services instead of everything. The `foundation` group (IAM, CloudTrail, GuardDuty, KMS and other security basics) is always added. Groups combine with `--services`: the scan covers both. The report marks the scan as partial and names the groups scanned.

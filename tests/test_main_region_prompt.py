@@ -9,6 +9,8 @@ import inspect
 import os
 import sys
 
+import pytest
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, REPO)
 from utils.AwsRegionSelector import AwsRegionSelector  # noqa: E402
@@ -39,3 +41,53 @@ def test_prompt_for_region_returns_the_chosen_regions(monkeypatch):
                         staticmethod(lambda minimal=False: ['us-east-1', 'eu-west-1']))
     monkeypatch.setattr('builtins.input', lambda prompt='': 'us-east-1, eu-west-1')
     assert AwsRegionSelector.prompt_for_region() == 'us-east-1,eu-west-1'
+
+
+# --regions ALL with no input (closed stdin: cron, CI, `< /dev/null`) used to
+# end in an EOFError traceback at the confirm prompt. It now exits 2 with one
+# clear error line, like an ArguParser usage error, before any AWS call.
+def _noInput(prompt=''):
+    raise EOFError
+
+
+def test_regions_all_without_input_exits_2(monkeypatch, capsys):
+    from unittest.mock import MagicMock
+    from utils.Config import Config
+    from utils import ScanRunner
+    Config.init()
+    session = MagicMock(name='ssBoto')
+    Config.set('ssBoto', session)
+    monkeypatch.setattr('builtins.input', _noInput)
+    try:
+        with pytest.raises(SystemExit) as e:
+            ScanRunner.resolveScope({'regions': 'ALL', 'services': 'iam'}, False, False)
+    finally:
+        Config.init()
+    assert e.value.code == 2
+    err = capsys.readouterr().err
+    assert 'error: no input for the prompt above' in err and '--regions' in err
+    session.client.assert_not_called()
+
+
+def test_region_prompt_without_input_exits_2(monkeypatch, capsys):
+    monkeypatch.setattr(AwsRegionSelector, 'get_all_enabled_regions',
+                        staticmethod(lambda minimal=False: ['us-east-1']))
+    monkeypatch.setattr('builtins.input', _noInput)
+    with pytest.raises(SystemExit) as e:
+        AwsRegionSelector.prompt_for_region()
+    assert e.value.code == 2
+    assert 'error: no input for the prompt above' in capsys.readouterr().err
+
+
+def test_regions_all_confirm_yes_still_lists_regions(monkeypatch):
+    from unittest.mock import MagicMock
+    from utils.Config import Config
+    Config.init()
+    session = MagicMock(name='ssBoto')
+    session.client.return_value.list_regions.return_value = {'Regions': [{'RegionName': 'us-east-1'}]}
+    Config.set('ssBoto', session)
+    monkeypatch.setattr('builtins.input', lambda prompt='': 'y')
+    try:
+        assert AwsRegionSelector.get_all_enabled_regions() == ['us-east-1']
+    finally:
+        Config.init()

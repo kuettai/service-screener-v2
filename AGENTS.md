@@ -162,8 +162,8 @@ python main.py --regions us-east-1 --services s3 --suppress_file ./suppressions.
 2. Run `aws sts get-caller-identity` and confirm the account with the user before a scan.
 3. Never commit `output.zip`, `adminlte/aws/<account-id>/`, `__fork/`, `logs/`,
    `usecases/wa-summarizer/wafr_report/`, `crossAccounts.json` or any credential.
-   `.gitignore` covers most of these, not `wafr_report/` (every scan writes a PDF with
-   account data there); check `git status`.
+   `.gitignore` covers these, `wafr_report/` too (every scan writes a PDF with
+   account data there); still check `git status`.
 4. The report holds account IDs, resource names and findings. Keep it local.
    Do not upload it to a public bucket, website or gist.
 5. Do not run a remediation the report suggests unless the user asks for that exact change.

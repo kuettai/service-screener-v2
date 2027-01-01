@@ -92,3 +92,49 @@ def test_default_run_still_writes_wa_tool(cls):
     session.client.assert_called_once()
     assert session.client.call_args[0][0] == 'wellarchitected'
     assert any(c[0] == 'create_workload' for c in _writes(wa))
+
+
+# --services subset: same rule as --pillar. A run over fewer than all services
+# selects fewer choices, so it must not write to the WA Tool either.
+def _setServices(value):
+    params = dict(Config.get('_SS_PARAMS'))
+    params['services'] = value
+    Config.set('_SS_PARAMS', params)
+
+
+@pytest.mark.parametrize('cls', [WAFS, WAFS2027])
+@pytest.mark.parametrize('services', ['iam', 'iam,s3', 's3::SSEWithKMS'])
+def test_services_subset_never_touches_wa_tool(cls, services, capsys):
+    session, wa = _session()
+    _setServices(services)
+    fw = _run(cls)
+    fw._hookPostBuildContentDetail()
+    assert fw.WATools is None
+    session.client.assert_not_called()
+    assert wa.method_calls == []
+    out = capsys.readouterr().out
+    assert out.count('WA Tool was not updated because --services is a subset') == 1
+
+
+@pytest.mark.parametrize('cls', [WAFS, WAFS2027])
+@pytest.mark.parametrize('full', ['ALL', None])
+def test_all_services_still_writes_wa_tool(cls, full):
+    from utils.ArguParser import ArguParser
+    session, wa = _session()
+    _setServices(full or ArguParser.CLI_ARGUMENT_RULES['services']['default'])
+    fw = _run(cls)
+    assert fw.WATools is not None
+    assert any(c[0] == 'create_workload' for c in _writes(wa))
+
+
+def test_services_subset_helper():
+    from utils.ArguParser import ArguParser
+    full = ArguParser.CLI_ARGUMENT_RULES['services']['default']
+    for value, expected in ((full, False), ('ALL', False), (' all ', False),
+                            (full + ',extra', False), (full.upper(), False),
+                            (full.rsplit(',', 1)[0], True), ('iam', True),
+                            (full.replace('iam', 'iam::rootMfaActive'), True)):
+        _setServices(value)
+        assert PillarFilter.servicesSubset() is expected, value
+    Config.set('_SS_PARAMS', {})
+    assert PillarFilter.servicesSubset() is False

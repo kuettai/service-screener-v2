@@ -37,6 +37,24 @@ TEXT = 'T'
 # WAFS / WAFS2027 print this and skip the WA Tool under --pillar.
 WA_TOOL_SKIPPED = ("[{}] WA Tool was not updated because --pillar is set: a partial run "
                    "would clear choices that a full run selected. Run without --pillar to update it.")
+# ...and when --services (or --scan-groups) scans fewer than all services.
+WA_TOOL_SKIPPED_SERVICES = ("[{}] WA Tool was not updated because --services is a subset: a partial run "
+                            "would clear choices that a full run selected. Run with all services to update it.")
+
+
+def servicesSubset():
+    """True when this run scans fewer than all services (--services, --scan-groups
+    or a single-rule `svc::rule` scan). False when the services are unknown, as
+    in tests and tools that do not go through main.py."""
+    from utils.ArguParser import ArguParser
+    services = (Config.get('_SS_PARAMS', {}) or {}).get('services')
+    if not isinstance(services, str) or services.strip().upper() == 'ALL':
+        return False
+    items = [s.strip().lower() for s in services.split(',') if s.strip()]
+    if any('::' in s for s in items):
+        return True
+    full = ArguParser.CLI_ARGUMENT_RULES['services']['default'].split(',')
+    return not set(full) <= set(items)
 
 _cache = {}
 

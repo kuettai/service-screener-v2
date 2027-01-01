@@ -37,6 +37,10 @@ class WAFS(Framework):
             # A --pillar run selects fewer choices and would clear ones a full run selected.
             print(PillarFilter.WA_TOOL_SKIPPED.format('WAFS'))
             return
+        if PillarFilter.servicesSubset():
+            # Same for a run that scans fewer than all services.
+            print(PillarFilter.WA_TOOL_SKIPPED_SERVICES.format('WAFS'))
+            return
 
         if waTools.preCheck(tmpParams): 
             self.WATools = waTools

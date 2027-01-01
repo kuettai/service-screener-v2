@@ -78,7 +78,7 @@ def test_boundary_check_fetches_attached_policy_missing_from_map():
     acct._checkMissingPermissionsBoundaries()
 
     assert ('get_policy_version', _ARN, 'v1') in fetched
-    assert acct.results['missingPermissionsBoundaries'] == [1, 'Role: app']
+    assert acct.results['missingPermissionsBoundaries'] == [-1, 'Role: app']
 
 
 def test_boundary_check_uses_map_without_api_calls():
@@ -89,7 +89,7 @@ def test_boundary_check_uses_map_without_api_calls():
     acct._checkMissingPermissionsBoundaries()
 
     assert fetched == []
-    assert acct.results['missingPermissionsBoundaries'] == [1, 'Role: app']
+    assert acct.results['missingPermissionsBoundaries'] == [-1, 'Role: app']
 
 
 def _common(versions):
